@@ -1,0 +1,63 @@
+# Contributing
+
+Issues and pull requests are welcome. The package is small on purpose, so the most useful
+contributions are bug reports with the bytes or the text you got, results from a real printer, and
+new code pages.
+
+## Checks
+
+Every pull request has to pass what CI runs:
+
+```sh
+dart pub get
+dart format --output=none --set-exit-if-changed .
+dart analyze --fatal-infos
+dart test
+dart run example/receipt_builder_example.dart
+dart pub publish --dry-run
+```
+
+## Reporting a problem
+
+Please include:
+
+- the calls that built the receipt, and the width;
+- what `toText()` printed and what you expected, or the bytes of `toEscPos()` around the place that is wrong;
+- for a printing problem: the printer model, the paper width and the table number you passed as `codePage`.
+
+A photo of the paper helps, but please cover anything that identifies a shop or a customer.
+
+## Results from a real printer
+
+The ESC/POS bytes are pinned by tests and have not been run on hardware yet. If you print the
+example on a printer, open an issue with the model, the code page table you used and whether bold,
+large text, the rule and the cut came out as in `toText()`. Models that work will be listed in the README.
+
+## Adding a code page
+
+A code page is one file in `lib/src/` and one value of `ReceiptCharset`:
+
+1. Write the upper half of the table (bytes 0x80 to 0xFF) as eight strings of sixteen characters, in
+   code-page order, the way `lib/src/pc858.dart` does. It can then be read against a published chart
+   of the code page.
+2. Add the value to `ReceiptCharset` with a doc comment that says what the code page has, and route
+   `encode` to the new function.
+3. Add tests like `test/pc858_test.dart`: a few known bytes, `?` for a character the page does not
+   have, `?` for control characters, and the check that every byte from 0x80 to 0xFF is produced by
+   exactly one character.
+4. Say in the pull request which chart the table was checked against.
+
+The package only handles code pages with one byte per character; layout counts characters and relies on it.
+
+## What stays out
+
+- Sending bytes to a printer (Bluetooth, USB, network). The package returns bytes; transport belongs to the app.
+- Dependencies. The package has none, and a feature that needs one should be a separate package.
+- Alignment through printer commands. Layout is done with spaces so that `toText()` and the paper agree.
+
+## Style
+
+- Public API has doc comments that say what happens at the edges (text too long, unknown character).
+- A call that cannot be laid out throws when it is made, not when the receipt is printed.
+- Commit messages follow Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`).
+- Behaviour changes come with a test and a line in `CHANGELOG.md`.
