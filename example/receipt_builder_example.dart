@@ -17,6 +17,24 @@ void main() {
   // What the paper will show.
   print(receipt.toText());
 
+  // The same order as a table: quantity, article, unit price, amount.
+  const right = ReceiptAlign.right;
+  List<ReceiptColumn> line(String qty, String name, String each, String sum) =>
+      [
+        ReceiptColumn(qty, width: 3, align: right),
+        ReceiptColumn(name),
+        ReceiptColumn(each, width: 6, align: right),
+        ReceiptColumn(sum, width: 7, align: right),
+      ];
+  final table = Receipt(width: 32)
+    ..columns(line('Qty', 'Article', 'Each', 'EUR'), bold: true)
+    ..rule()
+    ..columns(line('2', 'Flat white', '3.50', '7.00'))
+    ..columns(line('1', 'Cheese toastie with pickles', '6.50', '6.50'))
+    ..rule()
+    ..row('TOTAL EUR', '13.50', bold: true);
+  print(table.toText());
+
   // What goes to the printer, over whatever connection the app has
   // (Bluetooth, USB, a socket on port 9100).
   final bytes = receipt.toEscPos(codePage: 16);

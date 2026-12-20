@@ -84,6 +84,27 @@ final class Receipt {
     _items.add(_Lines(layoutRow(left, right, width), bold: bold));
   }
 
+  /// Adds a table row with one cell per entry of [columns], [gap] spaces
+  /// apart, for example quantity, article, unit price and amount.
+  ///
+  /// A column with a width keeps it; the others share what is left. Every
+  /// cell wraps inside its own column. Use the same widths in every call and
+  /// the rows line up as a table:
+  ///
+  /// ```dart
+  /// receipt.columns([
+  ///   ReceiptColumn('2', width: 2, align: ReceiptAlign.right),
+  ///   ReceiptColumn('Flat white'),
+  ///   ReceiptColumn('7.00', width: 7, align: ReceiptAlign.right),
+  /// ]);
+  /// ```
+  ///
+  /// Throws an [ArgumentError] when [columns] is empty, a width is below
+  /// one, [gap] is negative, or the columns do not fit on the paper.
+  void columns(List<ReceiptColumn> columns, {int gap = 1, bool bold = false}) {
+    _items.add(_Lines(layoutColumns(columns, width, gap: gap), bold: bold));
+  }
+
   /// Adds a line across the paper made of [character].
   ///
   /// Throws an [ArgumentError] unless [character] is one visible character.
