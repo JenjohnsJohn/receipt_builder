@@ -87,3 +87,97 @@ List<String> layoutRow(String left, String right, int width) {
     ...lines.skip(1),
   ];
 }
+
+/// One cell of a row added with `Receipt.columns`.
+final class ReceiptColumn {
+  /// Creates a cell with [text].
+  ///
+  /// With [width], the column is that many characters wide. Without it, the
+  /// column takes a share of the columns that the fixed ones leave over.
+  const ReceiptColumn(this.text, {this.width, this.align = ReceiptAlign.left});
+
+  /// What the cell shows. It wraps inside the column.
+  final String text;
+
+  /// Characters this column is wide, or `null` to share what is left.
+  final int? width;
+
+  /// Where the text sits inside the column.
+  final ReceiptAlign align;
+}
+
+/// The width of every column in [columns] on paper that is [width] wide.
+///
+/// Fixed widths are kept. The columns that remain after them and the gaps are
+/// split evenly between the others; spare columns go to the first of them.
+///
+/// Throws an [ArgumentError] when [columns] is empty, a fixed width is below
+/// one, [gap] is negative, or a column would get no room.
+List<int> columnWidths(List<ReceiptColumn> columns, int width, {int gap = 1}) {
+  if (columns.isEmpty) {
+    throw ArgumentError.value(columns, 'columns', 'Needs at least one column');
+  }
+  if (gap < 0) {
+    throw ArgumentError.value(gap, 'gap', 'Must not be negative');
+  }
+  var fixed = gap * (columns.length - 1);
+  var shared = 0;
+  for (final column in columns) {
+    final own = column.width;
+    if (own == null) {
+      shared++;
+    } else if (own < 1) {
+      throw ArgumentError.value(own, 'width', 'A column needs a character');
+    } else {
+      fixed += own;
+    }
+  }
+  final rest = width - fixed;
+  if (rest < shared || (shared == 0 && rest < 0)) {
+    throw ArgumentError.value(
+      columns,
+      'columns',
+      'Need ${fixed + shared} columns with their gaps, the paper has $width',
+    );
+  }
+  var spare = shared == 0 ? 0 : rest % shared;
+  return [
+    for (final column in columns)
+      column.width ?? rest ~/ shared + (spare-- > 0 ? 1 : 0),
+  ];
+}
+
+/// Lays out [columns] side by side as one table row.
+///
+/// Every cell wraps inside its own column, so the row is as tall as its
+/// tallest cell and shorter cells stay empty below their text. Columns are
+/// [gap] spaces apart.
+///
+/// Throws an [ArgumentError] for the reasons listed at [columnWidths].
+List<String> layoutColumns(
+  List<ReceiptColumn> columns,
+  int width, {
+  int gap = 1,
+}) {
+  final widths = columnWidths(columns, width, gap: gap);
+  final cells = [
+    for (final (index, column) in columns.indexed)
+      wrap(column.text, widths[index]),
+  ];
+  final height = cells.fold(
+    0,
+    (max, cell) => cell.length > max ? cell.length : max,
+  );
+  final separator = ' ' * gap;
+  return [
+    for (var line = 0; line < height; line++)
+      [
+        for (final (index, column) in columns.indexed)
+          alignLine(
+            line < cells[index].length ? cells[index][line] : '',
+            widths[index],
+            column.align,
+          ).padRight(widths[index]),
+      ].join(separator).trimRight(),
+  ];
+}
