@@ -1,0 +1,175 @@
+import 'dart:typed_data';
+
+import 'cp1252.dart';
+import 'layout.dart';
+
+sealed class _Item {}
+
+final class _Lines extends _Item {
+  _Lines(this.lines, {required this.bold});
+
+  final List<String> lines;
+  final bool bold;
+}
+
+final class _Feed extends _Item {
+  _Feed(this.lines);
+
+  final int lines;
+}
+
+final class _Cut extends _Item {
+  _Cut({required this.partial});
+
+  final bool partial;
+}
+
+/// A receipt on paper that is [width] characters wide.
+///
+/// Add content from top to bottom, then read it as text or as printer bytes:
+///
+/// ```dart
+/// final receipt = Receipt(width: 32)
+///   ..text('CORNER CAFE', align: ReceiptAlign.center, bold: true)
+///   ..rule()
+///   ..row('2 x Flat white', '7.00')
+///   ..row('TOTAL', '7.00', bold: true)
+///   ..feed(3)
+///   ..cut();
+///
+/// print(receipt.toText());
+/// final bytes = receipt.toEscPos();
+/// ```
+///
+/// Every line is laid out when it is added, so a row that cannot fit throws
+/// at the call that added it and not later at the printer.
+final class Receipt {
+  /// Creates an empty receipt.
+  ///
+  /// Common widths in the standard font are 32 characters on 58 mm paper and
+  /// 42 or 48 characters on 80 mm paper; the printer's manual has the number.
+  /// Throws an [ArgumentError] below 8 columns.
+  Receipt({this.width = 32}) {
+    if (width < 8) {
+      throw ArgumentError.value(width, 'width', 'Needs at least 8 columns');
+    }
+  }
+
+  /// Characters per line.
+  final int width;
+
+  final _items = <_Item>[];
+
+  /// Adds [text], wrapped between words and placed at [align].
+  ///
+  /// A line break in [text] starts a new line.
+  void text(
+    String text, {
+    ReceiptAlign align = ReceiptAlign.left,
+    bool bold = false,
+  }) {
+    final lines = [
+      for (final line in wrap(text, width)) alignLine(line, width, align),
+    ];
+    _items.add(_Lines(lines, bold: bold));
+  }
+
+  /// Adds a row with [left] at the left edge and [right] at the right edge,
+  /// for example an article and its price.
+  ///
+  /// [right] stays on the first line in one piece; [left] wraps beside and
+  /// below it without running under it. Throws an [ArgumentError] when
+  /// [right] leaves no column for [left].
+  void row(String left, String right, {bool bold = false}) {
+    _items.add(_Lines(layoutRow(left, right, width), bold: bold));
+  }
+
+  /// Adds a line across the paper made of [character].
+  ///
+  /// Throws an [ArgumentError] unless [character] is one visible character.
+  void rule([String character = '-']) {
+    if (character.length != 1 || sanitize(character).trim().isEmpty) {
+      throw ArgumentError.value(
+        character,
+        'character',
+        'Must be one visible character',
+      );
+    }
+    _items.add(_Lines([character * width], bold: false));
+  }
+
+  /// Adds [lines] empty lines.
+  ///
+  /// Throws a [RangeError] outside 1 to 255, the range of the printer command.
+  void feed([int lines = 1]) {
+    RangeError.checkValueInInterval(lines, 1, 255, 'lines');
+    _items.add(_Feed(lines));
+  }
+
+  /// Cuts the paper here. A [partial] cut leaves a small bridge, so the
+  /// receipt stays on the printer until somebody tears it off.
+  ///
+  /// Feed a few lines first: the cutter sits above the print head. Text
+  /// output ignores the cut.
+  void cut({bool partial = false}) {
+    _items.add(_Cut(partial: partial));
+  }
+
+  /// The receipt line by line, without line endings.
+  List<String> toLines() => [
+    for (final item in _items)
+      ...switch (item) {
+        _Lines(:final lines) => lines,
+        _Feed(:final lines) => List.filled(lines, ''),
+        _Cut() => const <String>[],
+      },
+  ];
+
+  /// The receipt as plain text, every line ending with a line feed.
+  ///
+  /// For previews, logs and tests: the columns are the ones the printer
+  /// prints, because alignment is done with spaces in both outputs.
+  String toText() => toLines().map((line) => '$line\n').join();
+
+  /// The receipt as bytes for a printer that understands ESC/POS.
+  ///
+  /// Starts by resetting the printer (`ESC @`), so settings left behind by an
+  /// earlier job do not leak into this one. Text is encoded as Windows-1252
+  /// and characters outside it are printed as `?`.
+  ///
+  /// With [codePage], the printer is told which character table to use
+  /// (`ESC t n`). The number for Windows-1252 depends on the printer; on
+  /// Epson-compatible models it is 16. Without it, only ASCII is certain to
+  /// print as written.
+  ///
+  /// Throws a [RangeError] when [codePage] is outside 0 to 255.
+  Uint8List toEscPos({int? codePage}) {
+    const esc = 0x1B;
+    const gs = 0x1D;
+    const lineFeed = 0x0A;
+
+    final bytes = BytesBuilder()..add([esc, 0x40]);
+    if (codePage != null) {
+      RangeError.checkValueInInterval(codePage, 0, 255, 'codePage');
+      bytes.add([esc, 0x74, codePage]);
+    }
+    for (final item in _items) {
+      switch (item) {
+        case _Lines(:final lines, :final bold):
+          if (bold) bytes.add([esc, 0x45, 1]);
+          for (final line in lines) {
+            bytes
+              ..add(encodeCp1252(line))
+              ..addByte(lineFeed);
+          }
+          if (bold) bytes.add([esc, 0x45, 0]);
+        case _Feed(:final lines):
+          bytes.add([esc, 0x64, lines]);
+        case _Cut(:final partial):
+          // GS V with feed to the cutter: 65 cuts through, 66 leaves a bridge.
+          bytes.add([gs, 0x56, partial ? 66 : 65, 0]);
+      }
+    }
+    return bytes.toBytes();
+  }
+}
