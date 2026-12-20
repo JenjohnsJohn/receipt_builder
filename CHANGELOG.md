@@ -1,3 +1,7 @@
+## 0.2.0
+
+- `Receipt.columns` and `ReceiptColumn`: table rows with any number of columns. A column has a fixed width or shares what is left, every cell wraps inside its own column, and each column has its own alignment.
+
 ## 0.1.0
 
 - `Receipt`: text with alignment and word wrap, two-column rows, rules, feeds and cuts on a fixed number of columns.
