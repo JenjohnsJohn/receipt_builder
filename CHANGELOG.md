@@ -1,3 +1,7 @@
+## 0.4.0
+
+- `ReceiptCharset` and `charset:` on `toEscPos`: the text can be encoded as PC858 for printers that have no Windows-1252 table. PC858 has the euro sign and the box-drawing characters, so `rule('─')` prints a solid line. Windows-1252 stays the default.
+
 ## 0.3.0
 
 - `ReceiptSize` and `size:` on `text` and `row`: double-width, double-height and double-size lines (`GS !`). Wide text is laid out on half the columns, and `toText()` shows it with a space after each character, so a preview still has the columns of the paper.
