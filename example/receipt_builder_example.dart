@@ -8,7 +8,7 @@ void main() {
     ..row('2 x Flat white', '7.00')
     ..row('1 x Cheese toastie with pickles and mustard', '6.50')
     ..rule()
-    ..row('TOTAL EUR', '13.50', bold: true)
+    ..row('TOTAL', '13.50', bold: true, size: ReceiptSize.large)
     ..feed()
     ..text('Thank you!', align: ReceiptAlign.center)
     ..feed(3)
