@@ -1,0 +1,111 @@
+# receipt_builder
+
+[![CI](https://github.com/JenjohnsJohn/receipt_builder/actions/workflows/ci.yml/badge.svg)](https://github.com/JenjohnsJohn/receipt_builder/actions/workflows/ci.yml)
+
+Lay out a receipt on a fixed number of columns in pure Dart, then read it as plain text or as ESC/POS bytes for a thermal printer. No dependencies, no Flutter, no platform code: it runs in an app, on a server and in a test.
+
+> Status: 0.1.0, not on pub.dev yet. The ESC/POS bytes are pinned by tests, command by command; they have not been run on a physical printer yet.
+
+## Example
+
+```dart
+import 'package:receipt_builder/receipt_builder.dart';
+
+final receipt = Receipt(width: 32)
+  ..text('CORNER CAFE', align: ReceiptAlign.center, bold: true)
+  ..text('Open daily 8-18', align: ReceiptAlign.center)
+  ..rule()
+  ..row('2 x Flat white', '7.00')
+  ..row('1 x Cheese toastie with pickles and mustard', '6.50')
+  ..rule()
+  ..row('TOTAL EUR', '13.50', bold: true)
+  ..feed()
+  ..text('Thank you!', align: ReceiptAlign.center)
+  ..feed(3)
+  ..cut();
+
+print(receipt.toText());
+```
+
+```
+          CORNER CAFE
+        Open daily 8-18
+--------------------------------
+2 x Flat white              7.00
+1 x Cheese toastie with     6.50
+pickles and mustard
+--------------------------------
+TOTAL EUR                  13.50
+
+           Thank you!
+```
+
+The same receipt for the printer:
+
+```dart
+final bytes = receipt.toEscPos(codePage: 16);
+// Send the bytes over the connection your app already has:
+// Bluetooth, USB, or a socket on port 9100.
+```
+
+## Install
+
+Until the package is on pub.dev, depend on the repository:
+
+```yaml
+dependencies:
+  receipt_builder:
+    git:
+      url: https://github.com/JenjohnsJohn/receipt_builder.git
+      ref: main
+```
+
+## What a receipt can contain
+
+| Call | Result |
+| --- | --- |
+| `text(text, align:, bold:)` | Text, wrapped between words. A line break in the text starts a new line. |
+| `row(left, right, bold:)` | Two columns, for an article and its price. The right text stays in one piece on the first line; the left text wraps beside and below it. |
+| `rule([character])` | A line across the paper. |
+| `feed([lines])` | Empty lines. |
+| `cut(partial:)` | Cuts the paper. Ignored in text output. |
+
+`Receipt(width:)` is the number of characters per line. In the standard font that is usually 32 on 58 mm paper and 42 or 48 on 80 mm paper; the printer's manual has the number.
+
+## Decisions
+
+- **One layout, two outputs.** Alignment is done with spaces, not with the printer's alignment command. So `toText()` shows exactly the columns the printer prints, and a receipt can be checked in a unit test or shown as a preview without a printer.
+- **Laid out when added.** The width is fixed in the constructor, and each call lays out its lines at once. A row whose right text cannot fit throws at the call that added it, where the stack trace is useful, and not later at the printer.
+- **Text cannot carry printer commands.** Article names and notes are typed by people. Control characters are replaced with spaces during layout and again with `?` when encoding, so a name containing an escape character cannot reset the printer or cut the paper. There is a test for it.
+- **Windows-1252, and `?` for the rest.** Thermal printers print bytes from a code page, not Unicode. The package encodes Windows-1252 (Western European letters, the euro sign) and prints `?` for anything else, so a missing character is visible on paper and never shifts the columns.
+- **The code page is selected only when asked.** The number that means Windows-1252 differs between printer families (16 on Epson-compatible models), so `toEscPos(codePage:)` sends `ESC t n` only when you pass it. Without it, only ASCII is certain to print as written.
+- **Every job starts with a reset** (`ESC @`), so bold or a code page left behind by an earlier job does not leak into this one.
+
+## Limits of 0.1.0
+
+- One character is one column. Double-width and double-height text, and scripts with wide characters, are not supported yet.
+- No images, barcodes or QR codes, and no cash-drawer pulse.
+- Only Windows-1252. Other code pages (for example PC858, or Cyrillic and Greek tables) are planned.
+- Sending the bytes is up to the app: the package has no Bluetooth, USB or network code, on purpose.
+
+## Roadmap
+
+- Double-width and double-height lines, with the column count adjusted
+- Tables with more than two columns and per-column alignment
+- More code pages, chosen per receipt
+- Barcodes and QR codes through the printer's own commands
+- A test run on real hardware, with the models listed here
+
+## Develop
+
+```sh
+dart pub get
+dart format --output=none --set-exit-if-changed .
+dart analyze --fatal-infos
+dart test
+dart run example/receipt_builder_example.dart
+```
+
+## Licence
+
+[MIT](LICENSE)
