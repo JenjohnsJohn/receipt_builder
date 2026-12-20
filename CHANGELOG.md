@@ -1,3 +1,7 @@
+## 0.3.0
+
+- `ReceiptSize` and `size:` on `text` and `row`: double-width, double-height and double-size lines (`GS !`). Wide text is laid out on half the columns, and `toText()` shows it with a space after each character, so a preview still has the columns of the paper.
+
 ## 0.2.0
 
 - `Receipt.columns` and `ReceiptColumn`: table rows with any number of columns. A column has a fixed width or shares what is left, every cell wraps inside its own column, and each column has its own alignment.

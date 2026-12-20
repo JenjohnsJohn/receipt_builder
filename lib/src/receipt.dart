@@ -6,10 +6,11 @@ import 'layout.dart';
 sealed class _Item {}
 
 final class _Lines extends _Item {
-  _Lines(this.lines, {required this.bold});
+  _Lines(this.lines, {required this.bold, this.size = ReceiptSize.normal});
 
   final List<String> lines;
   final bool bold;
+  final ReceiptSize size;
 }
 
 final class _Feed extends _Item {
@@ -62,26 +63,36 @@ final class Receipt {
 
   /// Adds [text], wrapped between words and placed at [align].
   ///
-  /// A line break in [text] starts a new line.
+  /// A line break in [text] starts a new line. With a wide [size] the text
+  /// wraps at half the width, because every character takes two columns.
   void text(
     String text, {
     ReceiptAlign align = ReceiptAlign.left,
     bool bold = false,
+    ReceiptSize size = ReceiptSize.normal,
   }) {
+    final columns = size.columnsOn(width);
     final lines = [
-      for (final line in wrap(text, width)) alignLine(line, width, align),
+      for (final line in wrap(text, columns)) alignLine(line, columns, align),
     ];
-    _items.add(_Lines(lines, bold: bold));
+    _items.add(_Lines(lines, bold: bold, size: size));
   }
 
   /// Adds a row with [left] at the left edge and [right] at the right edge,
   /// for example an article and its price.
   ///
   /// [right] stays on the first line in one piece; [left] wraps beside and
-  /// below it without running under it. Throws an [ArgumentError] when
+  /// below it without running under it. With a wide [size] the row has half
+  /// the columns, for example for the total. Throws an [ArgumentError] when
   /// [right] leaves no column for [left].
-  void row(String left, String right, {bool bold = false}) {
-    _items.add(_Lines(layoutRow(left, right, width), bold: bold));
+  void row(
+    String left,
+    String right, {
+    bool bold = false,
+    ReceiptSize size = ReceiptSize.normal,
+  }) {
+    final lines = layoutRow(left, right, size.columnsOn(width));
+    _items.add(_Lines(lines, bold: bold, size: size));
   }
 
   /// Adds a table row with one cell per entry of [columns], [gap] spaces
@@ -137,9 +148,14 @@ final class Receipt {
   }
 
   /// The receipt line by line, without line endings.
+  ///
+  /// A line of double-width text has a space after each character, so it
+  /// takes the columns it takes on paper. Double height cannot be shown in
+  /// text: such a line is one line here and two line heights on paper.
   List<String> toLines() => [
     for (final item in _items)
       ...switch (item) {
+        _Lines(:final lines, :final size) when size.isWide => lines.map(spread),
         _Lines(:final lines) => lines,
         _Feed(:final lines) => List.filled(lines, ''),
         _Cut() => const <String>[],
@@ -176,13 +192,18 @@ final class Receipt {
     }
     for (final item in _items) {
       switch (item) {
-        case _Lines(:final lines, :final bold):
+        case _Lines(:final lines, :final bold, :final size):
+          // GS ! n: the high half of n is the width, the low half the
+          // height, each as the multiplier minus one.
+          final scale = (size.isWide ? 0x10 : 0) | (size.isTall ? 0x01 : 0);
           if (bold) bytes.add([esc, 0x45, 1]);
+          if (scale != 0) bytes.add([gs, 0x21, scale]);
           for (final line in lines) {
             bytes
               ..add(encodeCp1252(line))
               ..addByte(lineFeed);
           }
+          if (scale != 0) bytes.add([gs, 0x21, 0]);
           if (bold) bytes.add([esc, 0x45, 0]);
         case _Feed(:final lines):
           bytes.add([esc, 0x64, lines]);
