@@ -1,0 +1,6 @@
+## 0.1.0
+
+- `Receipt`: text with alignment and word wrap, two-column rows, rules, feeds and cuts on a fixed number of columns.
+- `toText()` for previews, logs and tests; `toEscPos()` for thermal printers that understand ESC/POS.
+- Text is encoded as Windows-1252; characters outside it are printed as `?`.
+- Control characters in text are replaced, so text that comes from outside cannot carry printer commands.
