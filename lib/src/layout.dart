@@ -11,6 +11,36 @@ enum ReceiptAlign {
   right,
 }
 
+/// How large the characters of a line are printed.
+enum ReceiptSize {
+  /// The standard font: one character is one column.
+  normal,
+
+  /// Twice as wide. A line holds half as many characters.
+  wide,
+
+  /// Twice as high, at the normal width.
+  tall,
+
+  /// Twice as wide and twice as high.
+  large;
+
+  /// Whether a character takes two columns of the paper.
+  bool get isWide => this == wide || this == large;
+
+  /// Whether a line takes two line heights of the paper.
+  bool get isTall => this == tall || this == large;
+
+  /// How many characters of this size fit on paper that is [width] columns
+  /// wide. An odd column is left empty at the right edge.
+  int columnsOn(int width) => isWide ? width ~/ 2 : width;
+}
+
+/// Puts a space after every character of [line] but the last, so that a
+/// line of double-width characters takes the columns in text that it takes
+/// on paper.
+String spread(String line) => line.runes.map(String.fromCharCode).join(' ');
+
 final _control = RegExp(r'[\x00-\x09\x0B-\x1F\x7F]');
 
 /// Replaces control characters, except line breaks, with spaces.
