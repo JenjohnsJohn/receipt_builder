@@ -4,7 +4,7 @@
 
 Lay out a receipt on a fixed number of columns in pure Dart, then read it as plain text or as ESC/POS bytes for a thermal printer. No dependencies, no Flutter, no platform code: it runs in an app, on a server and in a test.
 
-> Status: 0.2.0, not on pub.dev yet. The ESC/POS bytes are pinned by tests, command by command; they have not been run on a physical printer yet.
+> Status: 0.3.0, not on pub.dev yet. The ESC/POS bytes are pinned by tests, command by command; they have not been run on a physical printer yet.
 
 ## Example
 
@@ -84,6 +84,29 @@ TOTAL EUR                  13.50
 
 Every cell wraps inside its own column, and a row is as tall as its tallest cell. Columns are one space apart unless you pass `gap:`.
 
+## Large text
+
+`text` and `row` take a `size`: `ReceiptSize.wide`, `tall` or `large` (both). Use it for the line people look for, the total or an order number.
+
+```dart
+final receipt = Receipt(width: 32)
+  ..text('No 47', align: ReceiptAlign.center, size: ReceiptSize.large)
+  ..rule()
+  ..row('2 x Flat white', '7.00')
+  ..rule()
+  ..row('TOTAL', '7.00', bold: true, size: ReceiptSize.large);
+```
+
+```
+           N o   4 7
+--------------------------------
+2 x Flat white              7.00
+--------------------------------
+T O T A L               7 . 0 0
+```
+
+A double-width character takes two columns, so a wide line is laid out on half the width: 16 characters on 32 columns. The text output puts a space after each of them, which keeps the preview in the columns of the paper. Double height has no text form; a tall line is one line in `toText()` and two line heights on paper.
+
 ## Install
 
 Until the package is on pub.dev, depend on the repository:
@@ -100,8 +123,8 @@ dependencies:
 
 | Call | Result |
 | --- | --- |
-| `text(text, align:, bold:)` | Text, wrapped between words. A line break in the text starts a new line. |
-| `row(left, right, bold:)` | Two columns, for an article and its price. The right text stays in one piece on the first line; the left text wraps beside and below it. |
+| `text(text, align:, bold:, size:)` | Text, wrapped between words. A line break in the text starts a new line. |
+| `row(left, right, bold:, size:)` | Two columns, for an article and its price. The right text stays in one piece on the first line; the left text wraps beside and below it. |
 | `columns(columns, gap:, bold:)` | A table row. Each `ReceiptColumn` has its text, an optional width and its own alignment. |
 | `rule([character])` | A line across the paper. |
 | `feed([lines])` | Empty lines. |
@@ -114,21 +137,21 @@ dependencies:
 - **One layout, two outputs.** Alignment is done with spaces, not with the printer's alignment command. So `toText()` shows exactly the columns the printer prints, and a receipt can be checked in a unit test or shown as a preview without a printer.
 - **Laid out when added.** The width is fixed in the constructor, and each call lays out its lines at once. A row whose right text cannot fit throws at the call that added it, where the stack trace is useful, and not later at the printer.
 - **A table is rows that use the same widths.** There is no table object that has to see all rows before it can print the first: `columns` lays out one row, and rows line up because the caller passes the same widths each time. A fixed width is kept as given; a text that is longer wraps, it is never cut. That costs a line of paper but never a digit of a price.
+- **Wide text is laid out, not just switched on.** Sending the double-width command alone would let the printer wrap a line wherever it runs out of paper. The package halves the column count first, so a wide line wraps between words and a wide row still ends at the right edge. A value that no longer fits throws when it is added. The size is set per item and reset after it (`GS ! 0`), like bold.
 - **Text cannot carry printer commands.** Article names and notes are typed by people. Control characters are replaced with spaces during layout and again with `?` when encoding, so a name containing an escape character cannot reset the printer or cut the paper. There is a test for it.
 - **Windows-1252, and `?` for the rest.** Thermal printers print bytes from a code page, not Unicode. The package encodes Windows-1252 (Western European letters, the euro sign) and prints `?` for anything else, so a missing character is visible on paper and never shifts the columns.
 - **The code page is selected only when asked.** The number that means Windows-1252 differs between printer families (16 on Epson-compatible models), so `toEscPos(codePage:)` sends `ESC t n` only when you pass it. Without it, only ASCII is certain to print as written.
 - **Every job starts with a reset** (`ESC @`), so bold or a code page left behind by an earlier job does not leak into this one.
 
-## Limits of 0.2.0
+## Limits of 0.3.0
 
-- One character is one column. Double-width and double-height text, and scripts with wide characters, are not supported yet.
+- Sizes are normal and double. Larger multipliers, table rows (`columns`) in a large size and scripts with wide characters are not supported yet.
 - No images, barcodes or QR codes, and no cash-drawer pulse.
 - Only Windows-1252. Other code pages (for example PC858, or Cyrillic and Greek tables) are planned.
 - Sending the bytes is up to the app: the package has no Bluetooth, USB or network code, on purpose.
 
 ## Roadmap
 
-- Double-width and double-height lines, with the column count adjusted
 - More code pages, chosen per receipt
 - Barcodes and QR codes through the printer's own commands
 - A test run on real hardware, with the models listed here
