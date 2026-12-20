@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'cp1252.dart';
+import 'charset.dart';
 import 'layout.dart';
 
 sealed class _Item {}
@@ -171,16 +171,20 @@ final class Receipt {
   /// The receipt as bytes for a printer that understands ESC/POS.
   ///
   /// Starts by resetting the printer (`ESC @`), so settings left behind by an
-  /// earlier job do not leak into this one. Text is encoded as Windows-1252
-  /// and characters outside it are printed as `?`.
+  /// earlier job do not leak into this one. Text is encoded in [charset],
+  /// Windows-1252 unless you pass another, and characters the code page does
+  /// not have are printed as `?`.
   ///
   /// With [codePage], the printer is told which character table to use
-  /// (`ESC t n`). The number for Windows-1252 depends on the printer; on
-  /// Epson-compatible models it is 16. Without it, only ASCII is certain to
-  /// print as written.
+  /// (`ESC t n`). The number depends on the printer; on Epson-compatible
+  /// models Windows-1252 is 16 and PC858 is 19. Without it, only ASCII is
+  /// certain to print as written.
   ///
   /// Throws a [RangeError] when [codePage] is outside 0 to 255.
-  Uint8List toEscPos({int? codePage}) {
+  Uint8List toEscPos({
+    int? codePage,
+    ReceiptCharset charset = ReceiptCharset.windows1252,
+  }) {
     const esc = 0x1B;
     const gs = 0x1D;
     const lineFeed = 0x0A;
@@ -200,7 +204,7 @@ final class Receipt {
           if (scale != 0) bytes.add([gs, 0x21, scale]);
           for (final line in lines) {
             bytes
-              ..add(encodeCp1252(line))
+              ..add(charset.encode(line))
               ..addByte(lineFeed);
           }
           if (scale != 0) bytes.add([gs, 0x21, 0]);

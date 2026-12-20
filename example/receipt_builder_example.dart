@@ -39,4 +39,8 @@ void main() {
   // (Bluetooth, USB, a socket on port 9100).
   final bytes = receipt.toEscPos(codePage: 16);
   print('${bytes.length} bytes for the printer');
+
+  // For a printer that has PC858 and no Windows-1252 table.
+  final pc858 = receipt.toEscPos(charset: ReceiptCharset.pc858, codePage: 19);
+  print('${pc858.length} bytes as PC858');
 }
