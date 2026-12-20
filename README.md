@@ -4,7 +4,7 @@
 
 Lay out a receipt on a fixed number of columns in pure Dart, then read it as plain text or as ESC/POS bytes for a thermal printer. No dependencies, no Flutter, no platform code: it runs in an app, on a server and in a test.
 
-> Status: 0.3.0, not on pub.dev yet. The ESC/POS bytes are pinned by tests, command by command; they have not been run on a physical printer yet.
+> Status: 0.4.0, not on pub.dev yet. The ESC/POS bytes are pinned by tests, command by command; they have not been run on a physical printer yet.
 
 ## Example
 
@@ -107,6 +107,26 @@ T O T A L               7 . 0 0
 
 A double-width character takes two columns, so a wide line is laid out on half the width: 16 characters on 32 columns. The text output puts a space after each of them, which keeps the preview in the columns of the paper. Double height has no text form; a tall line is one line in `toText()` and two line heights on paper.
 
+## Code pages
+
+A thermal printer prints bytes from a code page, not Unicode. `toEscPos` encodes Windows-1252 by default; pass `charset:` for a printer that has no such table. Many low-cost models have PC858 instead.
+
+```dart
+final bytes = receipt.toEscPos(
+  charset: ReceiptCharset.pc858,
+  codePage: 19, // the number of the PC858 table on Epson-compatible printers
+);
+```
+
+| `ReceiptCharset` | Has | Table on Epson-compatible printers |
+| --- | --- | --- |
+| `windows1252` | Western European letters, `€`, typographic punctuation (`…`, `–`) | 16 |
+| `pc858` | Western European letters, `€`, box-drawing characters (`─ │ ┌ ═ █`) | 19 |
+
+`charset` says how the text becomes bytes and `codePage` tells the printer which table to print them with. The two belong together: the bytes of one code page printed with the table of another give wrong letters, with every column still in place. The table numbers are the printer's, so check them in its manual or on its self-test page.
+
+With PC858 a rule can be a solid line: `receipt.rule('─')`.
+
 ## Install
 
 Until the package is on pub.dev, depend on the repository:
@@ -139,20 +159,21 @@ dependencies:
 - **A table is rows that use the same widths.** There is no table object that has to see all rows before it can print the first: `columns` lays out one row, and rows line up because the caller passes the same widths each time. A fixed width is kept as given; a text that is longer wraps, it is never cut. That costs a line of paper but never a digit of a price.
 - **Wide text is laid out, not just switched on.** Sending the double-width command alone would let the printer wrap a line wherever it runs out of paper. The package halves the column count first, so a wide line wraps between words and a wide row still ends at the right edge. A value that no longer fits throws when it is added. The size is set per item and reset after it (`GS ! 0`), like bold.
 - **Text cannot carry printer commands.** Article names and notes are typed by people. Control characters are replaced with spaces during layout and again with `?` when encoding, so a name containing an escape character cannot reset the printer or cut the paper. There is a test for it.
-- **Windows-1252, and `?` for the rest.** Thermal printers print bytes from a code page, not Unicode. The package encodes Windows-1252 (Western European letters, the euro sign) and prints `?` for anything else, so a missing character is visible on paper and never shifts the columns.
-- **The code page is selected only when asked.** The number that means Windows-1252 differs between printer families (16 on Epson-compatible models), so `toEscPos(codePage:)` sends `ESC t n` only when you pass it. Without it, only ASCII is certain to print as written.
+- **One byte per character, and `?` for the rest.** Thermal printers print bytes from a code page, not Unicode. The package encodes Windows-1252 or PC858 and prints `?` for a character the chosen code page does not have, so a missing character is visible on paper and never shifts the columns.
+- **The code page is chosen at the output, not in the receipt.** Layout counts characters and both code pages are one byte per character, so the same `Receipt` can go to two printers with different tables. Only `toEscPos` knows about bytes.
+- **The printer's table is selected only when asked.** The number of a table differs between printer families, so `toEscPos(codePage:)` sends `ESC t n` only when you pass it, and `charset:` never sends it for you. Without it, only ASCII is certain to print as written.
 - **Every job starts with a reset** (`ESC @`), so bold or a code page left behind by an earlier job does not leak into this one.
 
-## Limits of 0.3.0
+## Limits of 0.4.0
 
 - Sizes are normal and double. Larger multipliers, table rows (`columns`) in a large size and scripts with wide characters are not supported yet.
 - No images, barcodes or QR codes, and no cash-drawer pulse.
-- Only Windows-1252. Other code pages (for example PC858, or Cyrillic and Greek tables) are planned.
+- Windows-1252 and PC858 only. Cyrillic, Greek and other tables are not there yet, and one receipt uses one code page.
 - Sending the bytes is up to the app: the package has no Bluetooth, USB or network code, on purpose.
 
 ## Roadmap
 
-- More code pages, chosen per receipt
+- More code pages (Cyrillic, Greek)
 - Barcodes and QR codes through the printer's own commands
 - A test run on real hardware, with the models listed here
 
