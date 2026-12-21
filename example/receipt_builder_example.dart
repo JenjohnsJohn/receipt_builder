@@ -45,6 +45,17 @@ void main() {
   print(codes.toText());
   print('${codes.toEscPos().length} bytes with a QR code and a barcode\n');
 
+  // A cash sale: the drawer opens first, so the change can be counted
+  // while the receipt prints. Text output has no line for it.
+  final cash = Receipt(width: 32)
+    ..openDrawer()
+    ..row('TOTAL EUR', '13.50', bold: true)
+    ..row('Cash', '20.00')
+    ..row('Change', '6.50')
+    ..feed(3)
+    ..cut();
+  print(cash.toText());
+
   // What goes to the printer, over whatever connection the app has
   // (Bluetooth, USB, a socket on port 9100).
   final bytes = receipt.toEscPos(codePage: 16);
