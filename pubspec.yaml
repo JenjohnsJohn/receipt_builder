@@ -1,6 +1,6 @@
 name: receipt_builder
 description: Lay out fixed-width receipts in pure Dart and turn them into plain text or ESC/POS bytes for thermal printers. No dependencies.
-version: 0.6.0
+version: 0.6.1
 repository: https://github.com/JenjohnsJohn/receipt_builder
 issue_tracker: https://github.com/JenjohnsJohn/receipt_builder/issues
 topics:
