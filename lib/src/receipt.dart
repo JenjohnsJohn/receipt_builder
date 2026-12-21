@@ -127,10 +127,21 @@ final class Receipt {
   /// ]);
   /// ```
   ///
+  /// With a wide [size] the row has half the columns of the paper, and the
+  /// widths and [gap] count characters of that size: a column of width 4
+  /// takes eight columns of the paper. So a wide row does not line up with
+  /// normal rows that use the same widths.
+  ///
   /// Throws an [ArgumentError] when [columns] is empty, a width is below
   /// one, [gap] is negative, or the columns do not fit on the paper.
-  void columns(List<ReceiptColumn> columns, {int gap = 1, bool bold = false}) {
-    _items.add(_Lines(layoutColumns(columns, width, gap: gap), bold: bold));
+  void columns(
+    List<ReceiptColumn> columns, {
+    int gap = 1,
+    bool bold = false,
+    ReceiptSize size = ReceiptSize.normal,
+  }) {
+    final lines = layoutColumns(columns, size.columnsOn(width), gap: gap);
+    _items.add(_Lines(lines, bold: bold, size: size));
   }
 
   /// Adds a line across the paper made of [character].
