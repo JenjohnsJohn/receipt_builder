@@ -91,6 +91,93 @@ void main() {
     }
   });
 
+  group('columns', () {
+    test('a wide table row is laid out on half the columns', () {
+      final receipt = Receipt(width: 32)
+        ..columns(const [
+          ReceiptColumn('2', width: 2, align: ReceiptAlign.right),
+          ReceiptColumn('Flat white'),
+          ReceiptColumn('7.00', width: 5, align: ReceiptAlign.right),
+        ], size: ReceiptSize.wide);
+      // 16 characters: 2 + gap + 7 + gap + 5, so the name wraps.
+      expect(receipt.toLines(), [
+        '  2   F l a t           7 . 0 0',
+        '      w h i t e',
+      ]);
+    });
+
+    test('the last column of a wide row ends at the right edge', () {
+      final receipt = Receipt(width: 32)
+        ..columns(const [
+          ReceiptColumn('TOTAL'),
+          ReceiptColumn('13.50', width: 6, align: ReceiptAlign.right),
+        ], size: ReceiptSize.large);
+      final line = receipt.toLines().single;
+      expect(line, 'T O T A L             1 3 . 5 0');
+      // The last character sits in column 31; its second half is column 32.
+      expect(line.length, 31);
+    });
+
+    test('the gap counts characters of the size', () {
+      final receipt = Receipt(width: 16)
+        ..columns(
+          const [ReceiptColumn('a', width: 2), ReceiptColumn('b', width: 2)],
+          gap: 2,
+          size: ReceiptSize.wide,
+        );
+      expect(receipt.toLines(), ['a       b']);
+    });
+
+    test('a tall table row keeps the full width', () {
+      const cells = [
+        ReceiptColumn('Sum'),
+        ReceiptColumn('2.50', width: 6, align: ReceiptAlign.right),
+      ];
+      final tall = Receipt(width: 16)..columns(cells, size: ReceiptSize.tall);
+      final normal = Receipt(width: 16)..columns(cells);
+      expect(tall.toLines(), normal.toLines());
+    });
+
+    test('an odd width leaves the last column empty', () {
+      final receipt = Receipt(width: 9)
+        ..columns(const [
+          ReceiptColumn('ab'),
+          ReceiptColumn('c', width: 1),
+        ], size: ReceiptSize.wide);
+      // Four characters: 2 + gap + 1.
+      expect(receipt.toLines(), ['a b   c']);
+    });
+
+    test('widths that fit at normal size can be too many when wide', () {
+      const cells = [
+        ReceiptColumn('a', width: 8),
+        ReceiptColumn('b', width: 8),
+      ];
+      final receipt = Receipt(width: 32)..columns(cells);
+      expect(
+        () => receipt.columns(cells, size: ReceiptSize.wide),
+        throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.message,
+            'message',
+            allOf(contains('17'), contains('16')),
+          ),
+        ),
+      );
+      // The row that threw was not added.
+      expect(receipt.toLines(), hasLength(1));
+    });
+
+    test('a table row without a size is unchanged', () {
+      const cells = [ReceiptColumn('a'), ReceiptColumn('b', width: 3)];
+      final receipt = Receipt(width: 8)
+        ..columns(cells)
+        ..columns(cells, size: ReceiptSize.normal);
+      expect(receipt.toLines(), ['a    b', 'a    b']);
+      expect(receipt.toEscPos().sublist(2), 'a    b\na    b\n'.codeUnits);
+    });
+  });
+
   group('toEscPos', () {
     List<int> body(Receipt receipt) => receipt.toEscPos().sublist(2);
 
@@ -145,6 +232,24 @@ void main() {
         0x1B, 0x45, 1, //
         0x1D, 0x21, 0x11, //
         0x61, 0x0A, //
+        0x1D, 0x21, 0x00, //
+        0x1B, 0x45, 0, //
+      ]);
+    });
+    test('a wide table row is sent once, between the size commands', () {
+      final receipt = Receipt(width: 16)
+        ..columns(
+          const [
+            ReceiptColumn('Sum'),
+            ReceiptColumn('2.50', width: 4, align: ReceiptAlign.right),
+          ],
+          bold: true,
+          size: ReceiptSize.large,
+        );
+      expect(body(receipt), [
+        0x1B, 0x45, 1, //
+        0x1D, 0x21, 0x11, //
+        ...'Sum 2.50'.codeUnits, 0x0A, //
         0x1D, 0x21, 0x00, //
         0x1B, 0x45, 0, //
       ]);
