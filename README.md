@@ -87,7 +87,7 @@ Every cell wraps inside its own column, and a row is as tall as its tallest cell
 
 ## Large text
 
-`text` and `row` take a `size`: `ReceiptSize.wide`, `tall` or `large` (both). Use it for the line people look for, the total or an order number.
+`text`, `row` and `columns` take a `size`: `ReceiptSize.wide`, `tall` or `large` (both). Use it for the line people look for, the total or an order number.
 
 ```dart
 final receipt = Receipt(width: 32)
@@ -107,6 +107,22 @@ T O T A L               7 . 0 0
 ```
 
 A double-width character takes two columns, so a wide line is laid out on half the width: 16 characters on 32 columns. The text output puts a space after each of them, which keeps the preview in the columns of the paper. Double height has no text form; a tall line is one line in `toText()` and two line heights on paper.
+
+`columns` takes a `size` as well. The widths and the gap then count characters of that size, so a column of width 6 takes twelve columns of the paper:
+
+```dart
+final receipt = Receipt(width: 32)
+  ..columns([
+    ReceiptColumn('TOTAL'),
+    ReceiptColumn('13.50', width: 6, align: ReceiptAlign.right),
+  ], bold: true, size: ReceiptSize.large);
+```
+
+```
+T O T A L             1 3 . 5 0
+```
+
+A wide row has half as many characters as a normal one, so it does not line up with normal rows that use the same widths. Give it widths of its own, as above. Widths that fit at normal size can be too many for a wide row; that throws when the row is added.
 
 ## Code pages
 
@@ -230,7 +246,7 @@ dart pub add receipt_builder
 | --- | --- |
 | `text(text, align:, bold:, size:)` | Text, wrapped between words. A line break in the text starts a new line. |
 | `row(left, right, bold:, size:)` | Two columns, for an article and its price. The right text stays in one piece on the first line; the left text wraps beside and below it. |
-| `columns(columns, gap:, bold:)` | A table row. Each `ReceiptColumn` has its text, an optional width and its own alignment. |
+| `columns(columns, gap:, bold:, size:)` | A table row. Each `ReceiptColumn` has its text, an optional width and its own alignment. |
 | `rule([character])` | A line across the paper. |
 | `qrCode(data, moduleSize:, correction:, align:)` | A QR code drawn by the printer. A bracketed line in text output. |
 | `barcode(data, type:, height:, moduleWidth:, text:, align:)` | A Code 128, EAN, UPC-A, Code 39 or ITF barcode drawn by the printer. A bracketed line in text output. |
@@ -257,7 +273,7 @@ dart pub add receipt_builder
 
 ## Limits
 
-- Sizes are normal and double. Larger multipliers, table rows (`columns`) in a large size and scripts with wide characters are not supported yet.
+- Sizes are normal and double. Larger multipliers, a size per cell of a table row and scripts with wide characters are not supported yet.
 - No images. The drawer can be opened, but its state (open or closed) is not read. Barcodes are Code 128 (set B or set C, not mixed in one symbol), EAN-13, EAN-8, UPC-A, Code 39 and ITF; UPC-E, Codabar and Code 93 are not there. QR codes are model 2. The package cannot tell whether a code fits on the paper, because the printer decides its size.
 - Windows-1252 and PC858 only. Cyrillic, Greek and other tables are not there yet, and one receipt uses one code page.
 - Sending the bytes is up to the app: the package has no Bluetooth, USB or network code, on purpose.
