@@ -227,7 +227,7 @@ dart pub add receipt_builder
 - **The drawer is part of the job, not a second call.** A sale in cash is one thing for the app: print and open. With the pulse inside the receipt, both travel in one write, in the order they were added, and a job that fails on the way opens no drawer without a receipt. The times are `Duration`s and are checked when the call is made; the printer would silently take a byte that means something else.
 - **Every job starts with a reset** (`ESC @`), so bold or a code page left behind by an earlier job does not leak into this one.
 
-## Limits of 0.6.0
+## Limits
 
 - Sizes are normal and double. Larger multipliers, table rows (`columns`) in a large size and scripts with wide characters are not supported yet.
 - No images. The drawer can be opened, but its state (open or closed) is not read. Barcodes are Code 128 (set B), EAN-13 and EAN-8; QR codes are model 2. The package cannot tell whether a code fits on the paper, because the printer decides its size.
