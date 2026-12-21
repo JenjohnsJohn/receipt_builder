@@ -31,8 +31,8 @@ A photo of the paper helps, but please cover anything that identifies a shop or 
 
 The ESC/POS bytes are pinned by tests and have not been run on hardware yet. If you print the
 example on a printer, open an issue with the model, the code page table you used and whether bold,
-large text, the rule and the cut came out as in `toText()`, and whether the QR code and the barcode
-scan. Models that work will be listed in the README.
+large text, the rule and the cut came out as in `toText()`, whether the QR code and the barcode
+scan, and whether `openDrawer()` opened a drawer (with the drawer model and the pulse you used). Models that work will be listed in the README.
 
 ## Adding a code page
 
