@@ -4,7 +4,7 @@
 
 Lay out a receipt on a fixed number of columns in pure Dart, then read it as plain text or as ESC/POS bytes for a thermal printer. No dependencies, no Flutter, no platform code: it runs in an app, on a server and in a test.
 
-> Status: 0.5.0, not on pub.dev yet. The ESC/POS bytes are pinned by tests, command by command; they have not been run on a physical printer yet.
+> Status: 0.6.0, not on pub.dev yet. The ESC/POS bytes are pinned by tests, command by command; they have not been run on a physical printer yet.
 
 ## Example
 
@@ -165,6 +165,30 @@ Text output has a line with the kind and the content in brackets where the paper
 - Codes are centred unless you pass `align:`.
 - A symbol wider than the paper is not printed by the printer. On 58 mm paper keep QR content short or lower `moduleSize`; a long Code 128 needs 80 mm paper.
 
+## Cash drawer
+
+A cash drawer has no connection of its own: it is plugged into the printer and opens when the printer sends a pulse down the cable. `openDrawer` adds that pulse to the job.
+
+```dart
+final receipt = Receipt(width: 32)
+  ..openDrawer()
+  ..row('TOTAL EUR', '13.50', bold: true)
+  ..row('Cash', '20.00')
+  ..row('Change', '6.50')
+  ..feed(3)
+  ..cut();
+```
+
+The pulse is sent where it was added. Called first, the drawer opens while the receipt prints and the change can be counted in the meantime; called last, it opens when the paper is out. To open the drawer without printing, send a receipt that contains nothing else.
+
+| Setting | Meaning |
+| --- | --- |
+| `pin:` | `ReceiptDrawerPin.pin2` (default) or `pin5`. Most drawers are wired to pin 2; a second drawer on the same printer uses pin 5. |
+| `on:` | How long the pulse lasts, 2 to 510 ms (default 50 ms). A drawer that stays shut usually needs a longer pulse. |
+| `off:` | The pause before the printer sends another pulse, 2 to 510 ms (default 500 ms). |
+
+Times are sent in steps of 2 ms. `toText()` has no line for the drawer, so a preview shows the paper and nothing else. The package cannot tell whether the drawer opened or is open: that is a status the printer reports over the connection, which belongs to the app.
+
 ## Install
 
 Until the package is on pub.dev, depend on the repository:
@@ -189,6 +213,7 @@ dependencies:
 | `barcode(data, type:, height:, moduleWidth:, text:, align:)` | A Code 128, EAN-13 or EAN-8 barcode drawn by the printer. A bracketed line in text output. |
 | `feed([lines])` | Empty lines. |
 | `cut(partial:)` | Cuts the paper. Ignored in text output. |
+| `openDrawer(pin:, on:, off:)` | Opens the cash drawer plugged into the printer. Ignored in text output. |
 
 `Receipt(width:)` is the number of characters per line. In the standard font that is usually 32 on 58 mm paper and 42 or 48 on 80 mm paper; the printer's manual has the number.
 
@@ -204,12 +229,13 @@ dependencies:
 - **The printer's table is selected only when asked.** The number of a table differs between printer families, so `toEscPos(codePage:)` sends `ESC t n` only when you pass it, and `charset:` never sends it for you. Without it, only ASCII is certain to print as written.
 - **Codes are the one place where the printer aligns.** Text is placed with spaces, but a QR code or barcode is drawn by the printer and its width in dots is not known here. So a code is wrapped in the printer's alignment command (`ESC a`), which is set back to the left right after it; text never depends on it.
 - **Code content is counted, not escaped.** The commands for QR codes and barcodes carry the length of the content in front of it, so the printer reads exactly that many bytes as content. Barcode content is also checked when it is added: Code 128 takes printable ASCII only, EAN takes digits and a correct check digit.
+- **The drawer is part of the job, not a second call.** A sale in cash is one thing for the app: print and open. With the pulse inside the receipt, both travel in one write, in the order they were added, and a job that fails on the way opens no drawer without a receipt. The times are `Duration`s and are checked when the call is made; the printer would silently take a byte that means something else.
 - **Every job starts with a reset** (`ESC @`), so bold or a code page left behind by an earlier job does not leak into this one.
 
-## Limits of 0.5.0
+## Limits of 0.6.0
 
 - Sizes are normal and double. Larger multipliers, table rows (`columns`) in a large size and scripts with wide characters are not supported yet.
-- No images and no cash-drawer pulse. Barcodes are Code 128 (set B), EAN-13 and EAN-8; QR codes are model 2. The package cannot tell whether a code fits on the paper, because the printer decides its size.
+- No images. The drawer can be opened, but its state (open or closed) is not read. Barcodes are Code 128 (set B), EAN-13 and EAN-8; QR codes are model 2. The package cannot tell whether a code fits on the paper, because the printer decides its size.
 - Windows-1252 and PC858 only. Cyrillic, Greek and other tables are not there yet, and one receipt uses one code page.
 - Sending the bytes is up to the app: the package has no Bluetooth, USB or network code, on purpose.
 
