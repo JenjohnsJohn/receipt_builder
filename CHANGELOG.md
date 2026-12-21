@@ -1,3 +1,7 @@
+## 0.6.0
+
+- `Receipt.openDrawer`: opens the cash drawer plugged into the printer (`ESC p`), on pin 2 or pin 5, with the length of the pulse and of the pause after it. It is sent where it was added, so the drawer can open before the receipt prints or after it. Text output ignores it.
+
 ## 0.5.0
 
 - `Receipt.qrCode`: a QR code drawn by the printer (`GS ( k`), with module size, error correction level and alignment. Content is sent as UTF-8.

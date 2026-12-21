@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'charset.dart';
 import 'codes.dart';
+import 'drawer.dart';
 import 'layout.dart';
 
 sealed class _Item {}
@@ -33,6 +34,12 @@ final class _Cut extends _Item {
   _Cut({required this.partial});
 
   final bool partial;
+}
+
+final class _Drawer extends _Item {
+  _Drawer(this.command);
+
+  final List<int> command;
 }
 
 /// A receipt on paper that is [width] characters wide.
@@ -223,6 +230,28 @@ final class Receipt {
     _items.add(_Cut(partial: partial));
   }
 
+  /// Opens the cash drawer that is plugged into the printer.
+  ///
+  /// The printer sends a pulse down [pin] that lasts [on] and then waits
+  /// [off] before the next one. The defaults, 50 and 500 milliseconds, open
+  /// common drawers; a drawer that stays shut usually needs a longer pulse,
+  /// and its data sheet has the number. Times are sent in steps of two
+  /// milliseconds.
+  ///
+  /// The drawer opens when the printer reaches this point of the job, so
+  /// call it first to open the drawer while the receipt prints, or last to
+  /// open it when the paper is out. Text output ignores it.
+  ///
+  /// Throws a [RangeError] when [on] or [off] is outside 2 to 510
+  /// milliseconds, the range of the printer command.
+  void openDrawer({
+    ReceiptDrawerPin pin = ReceiptDrawerPin.pin2,
+    Duration on = const Duration(milliseconds: 50),
+    Duration off = const Duration(milliseconds: 500),
+  }) {
+    _items.add(_Drawer(drawerCommand(pin, on, off)));
+  }
+
   /// The receipt line by line, without line endings.
   ///
   /// A QR code or barcode is a line with its kind and content in brackets.
@@ -237,7 +266,7 @@ final class Receipt {
         _Lines(:final lines) => lines,
         _Code(:final lines) => lines,
         _Feed(:final lines) => List.filled(lines, ''),
-        _Cut() => const <String>[],
+        _Cut() || _Drawer() => const <String>[],
       },
   ];
 
@@ -301,6 +330,8 @@ final class Receipt {
         case _Cut(:final partial):
           // GS V with feed to the cutter: 65 cuts through, 66 leaves a bridge.
           bytes.add([gs, 0x56, partial ? 66 : 65, 0]);
+        case _Drawer(:final command):
+          bytes.add(command);
       }
     }
     return bytes.toBytes();
