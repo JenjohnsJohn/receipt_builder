@@ -1,10 +1,11 @@
 # receipt_builder
 
 [![CI](https://github.com/JenjohnsJohn/receipt_builder/actions/workflows/ci.yml/badge.svg)](https://github.com/JenjohnsJohn/receipt_builder/actions/workflows/ci.yml)
+[![pub package](https://img.shields.io/pub/v/receipt_builder.svg)](https://pub.dev/packages/receipt_builder)
 
 Lay out a receipt on a fixed number of columns in pure Dart, then read it as plain text or as ESC/POS bytes for a thermal printer. No dependencies, no Flutter, no platform code: it runs in an app, on a server and in a test.
 
-> Status: 0.6.0, not on pub.dev yet. The ESC/POS bytes are pinned by tests, command by command; they have not been run on a physical printer yet.
+> Status: published on [pub.dev](https://pub.dev/packages/receipt_builder). The ESC/POS bytes are pinned by tests, command by command; they have not been run on a physical printer yet.
 
 ## Example
 
@@ -191,14 +192,8 @@ Times are sent in steps of 2 ms. `toText()` has no line for the drawer, so a pre
 
 ## Install
 
-Until the package is on pub.dev, depend on the repository:
-
-```yaml
-dependencies:
-  receipt_builder:
-    git:
-      url: https://github.com/JenjohnsJohn/receipt_builder.git
-      ref: main
+```sh
+dart pub add receipt_builder
 ```
 
 ## What a receipt can contain
