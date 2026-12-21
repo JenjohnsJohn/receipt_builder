@@ -1,3 +1,11 @@
+## 0.7.0
+
+- `ReceiptBarcode.upcA`: UPC-A, 11 digits or 12 with the check digit. A missing check digit is added, a wrong one throws, as for EAN.
+- `ReceiptBarcode.code39`: Code 39 with digits, capital letters, space and `- . $ / + %`. The printer adds the start and stop character.
+- `ReceiptBarcode.itf`: ITF (Interleaved 2 of 5), an even number of digits.
+- `ReceiptBarcode.code128C`: Code 128 with code set C, an even number of digits at two per bar pattern. `code128` is unchanged and still sends code set B.
+- Code that switches over every `ReceiptBarcode` value needs a case for the new ones.
+
 ## 0.6.1
 
 - Docs: the README says the package is on pub.dev and installs it with `dart pub add receipt_builder`. No code changes.
