@@ -1,0 +1,272 @@
+import 'dart:convert';
+
+import 'package:receipt_builder/receipt_builder.dart';
+import 'package:test/test.dart';
+
+/// The bytes after the reset every job starts with.
+List<int> body(Receipt receipt) => receipt.toEscPos().sublist(2);
+
+void main() {
+  group('qrCode', () {
+    test('sets model, size and level, stores the content and prints it', () {
+      final receipt = Receipt()..qrCode('Hi', align: ReceiptAlign.left);
+      expect(body(receipt), [
+        0x1D, 0x28, 0x6B, 4, 0, 49, 65, 50, 0, // model 2
+        0x1D, 0x28, 0x6B, 3, 0, 49, 67, 6, // 6 dots per module
+        0x1D, 0x28, 0x6B, 3, 0, 49, 69, 49, // level M
+        0x1D, 0x28, 0x6B, 5, 0, 49, 80, 48, 0x48, 0x69, // store "Hi"
+        0x1D, 0x28, 0x6B, 3, 0, 49, 81, 48, // print
+      ]);
+    });
+
+    test('is centred by the printer unless asked otherwise', () {
+      final centred = body(Receipt()..qrCode('Hi'));
+      expect(centred.take(3), [0x1B, 0x61, 1]);
+      expect(centred.skip(centred.length - 3), [0x1B, 0x61, 0]);
+
+      final right = body(Receipt()..qrCode('Hi', align: ReceiptAlign.right));
+      expect(right.take(3), [0x1B, 0x61, 2]);
+      expect(right.skip(right.length - 3), [0x1B, 0x61, 0]);
+    });
+
+    test('sends the module size and the correction level', () {
+      for (final (index, level) in ReceiptQrCorrection.values.indexed) {
+        final bytes = body(
+          Receipt()..qrCode(
+            'x',
+            moduleSize: 3,
+            correction: level,
+            align: ReceiptAlign.left,
+          ),
+        );
+        expect(bytes.sublist(9, 17), [0x1D, 0x28, 0x6B, 3, 0, 49, 67, 3]);
+        expect(bytes.sublist(17, 25), [
+          0x1D, 0x28, 0x6B, 3, 0, 49, 69, 48 + index, //
+        ]);
+      }
+    });
+
+    test('content is UTF-8 and its length is counted in bytes', () {
+      final bytes = body(
+        Receipt()..qrCode('Café €5', align: ReceiptAlign.left),
+      );
+      final content = utf8.encode('Café €5');
+      expect(content, hasLength(10));
+      expect(bytes.sublist(25, 33), [0x1D, 0x28, 0x6B, 13, 0, 49, 80, 48]);
+      expect(bytes.sublist(33, 43), content);
+    });
+
+    test('a long content has its length in two bytes', () {
+      final data = 'a' * 300;
+      final bytes = body(Receipt()..qrCode(data, align: ReceiptAlign.left));
+      // 300 + 3 = 303 = 47 + 1 * 256
+      expect(bytes.sublist(25, 30), [0x1D, 0x28, 0x6B, 47, 1]);
+      expect(bytes, hasLength(25 + 8 + 300 + 8));
+    });
+
+    test('content that looks like a command stays inside its length', () {
+      // ESC @ would reset the printer, GS V would cut the paper. In a QR
+      // code they are content: the printer reads exactly the bytes counted.
+      const data = 'a\x1B@\x1DVA\x00';
+      final bytes = body(Receipt()..qrCode(data, align: ReceiptAlign.left));
+      expect(bytes.sublist(25, 33), [0x1D, 0x28, 0x6B, 10, 0, 49, 80, 48]);
+      expect(bytes.sublist(33, 40), data.codeUnits);
+      expect(bytes.sublist(40), [0x1D, 0x28, 0x6B, 3, 0, 49, 81, 48]);
+    });
+
+    test('is a bracketed line in text', () {
+      final receipt = Receipt(width: 32)
+        ..text('Your receipt online', align: ReceiptAlign.center)
+        ..qrCode('https://example.com/r/4711')
+        ..qrCode('left', align: ReceiptAlign.left)
+        ..qrCode('right', align: ReceiptAlign.right);
+      expect(receipt.toLines(), [
+        '      Your receipt online',
+        '[QR: https://example.com/r/4711]',
+        '[QR: left]',
+        '                     [QR: right]',
+      ]);
+
+      // On narrow paper the content wraps like a long word.
+      final narrow = Receipt(width: 16)
+        ..qrCode('https://example.com/r/4711', align: ReceiptAlign.left);
+      expect(narrow.toLines(), ['[QR:', 'https://example.', 'com/r/4711]']);
+    });
+
+    test('rejects what a QR code cannot hold', () {
+      final receipt = Receipt();
+      expect(() => receipt.qrCode(''), throwsArgumentError);
+      expect(() => receipt.qrCode('x', moduleSize: 0), throwsRangeError);
+      expect(() => receipt.qrCode('x', moduleSize: 17), throwsRangeError);
+
+      receipt.qrCode('a' * 2331);
+      expect(() => receipt.qrCode('a' * 2332), throwsArgumentError);
+      receipt.qrCode('a' * 2953, correction: ReceiptQrCorrection.low);
+      expect(
+        () => receipt.qrCode('a' * 1274, correction: ReceiptQrCorrection.high),
+        throwsArgumentError,
+      );
+      // Counted in bytes: é is two.
+      expect(() => receipt.qrCode('é' * 1200), throwsArgumentError);
+    });
+  });
+
+  group('barcode', () {
+    test('Code 128 selects code set B and carries its length', () {
+      final receipt = Receipt()..barcode('A-47', align: ReceiptAlign.left);
+      expect(body(receipt), [
+        0x1D, 0x68, 80, // height
+        0x1D, 0x77, 2, // module width
+        0x1D, 0x48, 2, // text below
+        0x1D, 0x6B, 73, 6, 0x7B, 0x42, 0x41, 0x2D, 0x34, 0x37, // {BA-47
+      ]);
+    });
+
+    test('a brace in Code 128 is sent twice', () {
+      final bytes = body(Receipt()..barcode('a{b', align: ReceiptAlign.left));
+      expect(bytes.sublist(9), [
+        0x1D, 0x6B, 73, 6, 0x7B, 0x42, 0x61, 0x7B, 0x7B, 0x62, //
+      ]);
+    });
+
+    test('height, module width and text position are sent', () {
+      final bytes = body(
+        Receipt()..barcode(
+          '1',
+          height: 40,
+          moduleWidth: 3,
+          text: ReceiptBarcodeText.none,
+          align: ReceiptAlign.left,
+        ),
+      );
+      expect(bytes.take(9), [0x1D, 0x68, 40, 0x1D, 0x77, 3, 0x1D, 0x48, 0]);
+
+      final above = body(
+        Receipt()..barcode(
+          '1',
+          text: ReceiptBarcodeText.above,
+          align: ReceiptAlign.left,
+        ),
+      );
+      expect(above.sublist(6, 9), [0x1D, 0x48, 1]);
+    });
+
+    test('is centred by the printer unless asked otherwise', () {
+      final bytes = body(Receipt()..barcode('1'));
+      expect(bytes.take(3), [0x1B, 0x61, 1]);
+      expect(bytes.skip(bytes.length - 3), [0x1B, 0x61, 0]);
+    });
+
+    test('EAN-13 gets its check digit', () {
+      final receipt = Receipt()
+        ..barcode(
+          '400638133393',
+          type: ReceiptBarcode.ean13,
+          align: ReceiptAlign.left,
+        );
+      expect(body(receipt).sublist(9), [
+        0x1D, 0x6B, 67, 13, ...'4006381333931'.codeUnits, //
+      ]);
+      expect(receipt.toLines(), ['[EAN-13: 4006381333931]']);
+    });
+
+    test('EAN-13 with a check digit is checked', () {
+      final receipt = Receipt()
+        ..barcode('4006381333931', type: ReceiptBarcode.ean13);
+      expect(receipt.toLines().single.trim(), '[EAN-13: 4006381333931]');
+      expect(
+        () => receipt.barcode('4006381333932', type: ReceiptBarcode.ean13),
+        throwsArgumentError,
+      );
+    });
+
+    test('EAN-8 gets or keeps its check digit', () {
+      final receipt = Receipt()
+        ..barcode(
+          '7351353',
+          type: ReceiptBarcode.ean8,
+          align: ReceiptAlign.left,
+        )
+        ..barcode(
+          '73513537',
+          type: ReceiptBarcode.ean8,
+          align: ReceiptAlign.left,
+        );
+      expect(receipt.toLines(), ['[EAN-8: 73513537]', '[EAN-8: 73513537]']);
+      expect(body(receipt).sublist(9, 21), [
+        0x1D, 0x6B, 68, 8, ...'73513537'.codeUnits, //
+      ]);
+      expect(
+        () => receipt.barcode('73513538', type: ReceiptBarcode.ean8),
+        throwsArgumentError,
+      );
+    });
+
+    test('a check digit of zero', () {
+      // 3 * (0+0+0+0+0+0) + (0+0+0+0+0+0) = 0.
+      final receipt = Receipt()
+        ..barcode('000000000000', type: ReceiptBarcode.ean13);
+      expect(receipt.toLines().single.trim(), '[EAN-13: 0000000000000]');
+    });
+
+    test('rejects content the barcode cannot hold', () {
+      final receipt = Receipt();
+      for (final data in ['', 'Tea\x1B@', 'Café', 'a\nb']) {
+        expect(() => receipt.barcode(data), throwsArgumentError, reason: data);
+      }
+      for (final data in ['', '12345', '40063813339A', '40063813339311']) {
+        expect(
+          () => receipt.barcode(data, type: ReceiptBarcode.ean13),
+          throwsArgumentError,
+          reason: data,
+        );
+      }
+      expect(
+        () => receipt.barcode('123456', type: ReceiptBarcode.ean8),
+        throwsArgumentError,
+      );
+      expect(receipt.toLines(), isEmpty);
+    });
+
+    test('Code 128 is as long as one command can carry', () {
+      final receipt = Receipt()..barcode('a' * 253, align: ReceiptAlign.left);
+      expect(body(receipt)[12], 255);
+      expect(() => receipt.barcode('a' * 254), throwsArgumentError);
+      // A brace takes two bytes.
+      expect(() => receipt.barcode('{' * 127), throwsArgumentError);
+      receipt.barcode('{' * 126);
+    });
+
+    test('height and module width have the range of their commands', () {
+      final receipt = Receipt();
+      expect(() => receipt.barcode('1', height: 0), throwsRangeError);
+      expect(() => receipt.barcode('1', height: 256), throwsRangeError);
+      expect(() => receipt.barcode('1', moduleWidth: 1), throwsRangeError);
+      expect(() => receipt.barcode('1', moduleWidth: 7), throwsRangeError);
+      receipt.barcode('1', height: 255, moduleWidth: 6);
+    });
+
+    test('is a bracketed line in text, placed like text', () {
+      final receipt = Receipt(width: 24)
+        ..barcode('ORDER-4711')
+        ..barcode('ORDER-4711', align: ReceiptAlign.right);
+      expect(receipt.toLines(), [
+        ' [CODE128: ORDER-4711]',
+        '   [CODE128: ORDER-4711]',
+      ]);
+    });
+  });
+
+  test('text around a code keeps its own commands', () {
+    final receipt = Receipt(width: 8)
+      ..text('a', bold: true)
+      ..barcode('1', align: ReceiptAlign.left)
+      ..text('b');
+    expect(body(receipt), [
+      0x1B, 0x45, 1, 0x61, 0x0A, 0x1B, 0x45, 0, //
+      0x1D, 0x68, 80, 0x1D, 0x77, 2, 0x1D, 0x48, 2, //
+      0x1D, 0x6B, 73, 3, 0x7B, 0x42, 0x31, //
+      0x62, 0x0A, //
+    ]);
+  });
+}
