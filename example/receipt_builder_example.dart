@@ -45,6 +45,15 @@ void main() {
   print(codes.toText());
   print('${codes.toEscPos().length} bytes with a QR code and a barcode\n');
 
+  // Other kinds of barcode. An article number gets its check digit, and a
+  // number of digits only is narrower in Code 128 set C.
+  final labels = Receipt(width: 32)
+    ..barcode('03600029145', type: ReceiptBarcode.upcA)
+    ..barcode('PART-4711', type: ReceiptBarcode.code39)
+    ..barcode('00012345678905', type: ReceiptBarcode.itf)
+    ..barcode('2026122100004711', type: ReceiptBarcode.code128C);
+  print(labels.toText());
+
   // A cash sale: the drawer opens first, so the change can be counted
   // while the receipt prints. Text output has no line for it.
   final cash = Receipt(width: 32)
