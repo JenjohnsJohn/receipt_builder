@@ -4,7 +4,7 @@
 
 Lay out a receipt on a fixed number of columns in pure Dart, then read it as plain text or as ESC/POS bytes for a thermal printer. No dependencies, no Flutter, no platform code: it runs in an app, on a server and in a test.
 
-> Status: 0.4.0, not on pub.dev yet. The ESC/POS bytes are pinned by tests, command by command; they have not been run on a physical printer yet.
+> Status: 0.5.0, not on pub.dev yet. The ESC/POS bytes are pinned by tests, command by command; they have not been run on a physical printer yet.
 
 ## Example
 
@@ -127,6 +127,44 @@ final bytes = receipt.toEscPos(
 
 With PC858 a rule can be a solid line: `receipt.rule('─')`.
 
+## QR codes and barcodes
+
+The printer draws these itself, so the package sends the content and a few settings, not an image.
+
+```dart
+final receipt = Receipt(width: 32)
+  ..row('TOTAL EUR', '13.50', bold: true)
+  ..feed()
+  ..text('Your receipt online', align: ReceiptAlign.center)
+  ..qrCode('https://example.com/r/4711')
+  ..feed()
+  ..barcode('ORDER-4711')
+  ..feed(3)
+  ..cut();
+```
+
+```
+TOTAL EUR                  13.50
+
+      Your receipt online
+[QR: https://example.com/r/4711]
+
+     [CODE128: ORDER-4711]
+```
+
+Text output has a line with the kind and the content in brackets where the paper has the symbol, so a preview or a test still shows what was encoded.
+
+| Call | Settings |
+| --- | --- |
+| `qrCode(data)` | `moduleSize:` dots per square, 1 to 16 (default 6); `correction:` `low`, `medium` (default), `quartile` or `high`; `align:` |
+| `barcode(data)` | `type:` `code128` (default), `ean13` or `ean8`; `height:` in dots (default 80); `moduleWidth:` 2 to 6 dots (default 2); `text:` readable digits `below` (default), `above` or `none`; `align:` |
+
+- QR content is sent as UTF-8. The printer picks the smallest symbol that holds it.
+- Code 128 uses code set B: the ASCII characters from space to `~`.
+- An EAN number may come with or without its check digit. A missing one is added, a wrong one throws, and both outputs carry the full number.
+- Codes are centred unless you pass `align:`.
+- A symbol wider than the paper is not printed by the printer. On 58 mm paper keep QR content short or lower `moduleSize`; a long Code 128 needs 80 mm paper.
+
 ## Install
 
 Until the package is on pub.dev, depend on the repository:
@@ -147,6 +185,8 @@ dependencies:
 | `row(left, right, bold:, size:)` | Two columns, for an article and its price. The right text stays in one piece on the first line; the left text wraps beside and below it. |
 | `columns(columns, gap:, bold:)` | A table row. Each `ReceiptColumn` has its text, an optional width and its own alignment. |
 | `rule([character])` | A line across the paper. |
+| `qrCode(data, moduleSize:, correction:, align:)` | A QR code drawn by the printer. A bracketed line in text output. |
+| `barcode(data, type:, height:, moduleWidth:, text:, align:)` | A Code 128, EAN-13 or EAN-8 barcode drawn by the printer. A bracketed line in text output. |
 | `feed([lines])` | Empty lines. |
 | `cut(partial:)` | Cuts the paper. Ignored in text output. |
 
@@ -162,19 +202,21 @@ dependencies:
 - **One byte per character, and `?` for the rest.** Thermal printers print bytes from a code page, not Unicode. The package encodes Windows-1252 or PC858 and prints `?` for a character the chosen code page does not have, so a missing character is visible on paper and never shifts the columns.
 - **The code page is chosen at the output, not in the receipt.** Layout counts characters and both code pages are one byte per character, so the same `Receipt` can go to two printers with different tables. Only `toEscPos` knows about bytes.
 - **The printer's table is selected only when asked.** The number of a table differs between printer families, so `toEscPos(codePage:)` sends `ESC t n` only when you pass it, and `charset:` never sends it for you. Without it, only ASCII is certain to print as written.
+- **Codes are the one place where the printer aligns.** Text is placed with spaces, but a QR code or barcode is drawn by the printer and its width in dots is not known here. So a code is wrapped in the printer's alignment command (`ESC a`), which is set back to the left right after it; text never depends on it.
+- **Code content is counted, not escaped.** The commands for QR codes and barcodes carry the length of the content in front of it, so the printer reads exactly that many bytes as content. Barcode content is also checked when it is added: Code 128 takes printable ASCII only, EAN takes digits and a correct check digit.
 - **Every job starts with a reset** (`ESC @`), so bold or a code page left behind by an earlier job does not leak into this one.
 
-## Limits of 0.4.0
+## Limits of 0.5.0
 
 - Sizes are normal and double. Larger multipliers, table rows (`columns`) in a large size and scripts with wide characters are not supported yet.
-- No images, barcodes or QR codes, and no cash-drawer pulse.
+- No images and no cash-drawer pulse. Barcodes are Code 128 (set B), EAN-13 and EAN-8; QR codes are model 2. The package cannot tell whether a code fits on the paper, because the printer decides its size.
 - Windows-1252 and PC858 only. Cyrillic, Greek and other tables are not there yet, and one receipt uses one code page.
 - Sending the bytes is up to the app: the package has no Bluetooth, USB or network code, on purpose.
 
 ## Roadmap
 
 - More code pages (Cyrillic, Greek)
-- Barcodes and QR codes through the printer's own commands
+- More barcode types (Code 39, ITF, UPC-A)
 - A test run on real hardware, with the models listed here
 
 ## Develop

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'charset.dart';
+import 'codes.dart';
 import 'layout.dart';
 
 sealed class _Item {}
@@ -11,6 +12,15 @@ final class _Lines extends _Item {
   final List<String> lines;
   final bool bold;
   final ReceiptSize size;
+}
+
+/// A QR code or barcode: drawn by the printer, a bracketed line in text.
+final class _Code extends _Item {
+  _Code(this.lines, this.commands, this.align);
+
+  final List<String> lines;
+  final List<int> commands;
+  final ReceiptAlign align;
 }
 
 final class _Feed extends _Item {
@@ -130,6 +140,72 @@ final class Receipt {
     _items.add(_Lines([character * width], bold: false));
   }
 
+  /// Adds a QR code with [data] as its content, for example a link to the
+  /// digital receipt.
+  ///
+  /// The printer draws the symbol: [moduleSize] is the edge of one square in
+  /// printer dots, from 1 to 16, and [correction] says how much damage the
+  /// code survives. The printer picks the smallest symbol that holds the
+  /// content; a symbol wider than the paper is not printed, so keep the
+  /// content short or the modules small on narrow paper.
+  ///
+  /// Text output shows the content in brackets, `[QR: ...]`.
+  ///
+  /// Throws an [ArgumentError] when [data] is empty or longer than a QR code
+  /// holds at [correction], and a [RangeError] for a [moduleSize] outside
+  /// 1 to 16.
+  void qrCode(
+    String data, {
+    int moduleSize = 6,
+    ReceiptQrCorrection correction = ReceiptQrCorrection.medium,
+    ReceiptAlign align = ReceiptAlign.center,
+  }) {
+    RangeError.checkValueInInterval(moduleSize, 1, 16, 'moduleSize');
+    final commands = qrCommands(
+      qrBytes(data, correction),
+      moduleSize: moduleSize,
+      correction: correction,
+    );
+    _items.add(_Code(codeLines('QR', data, width, align), commands, align));
+  }
+
+  /// Adds a barcode of [type] with [data] as its content.
+  ///
+  /// The printer draws the bars: [height] is in printer dots, from 1 to
+  /// 255, and [moduleWidth] is the width of the thinnest bar in dots, from
+  /// 2 to 6. [text] says whether the printer writes the content in readable
+  /// characters above or below the bars. A barcode wider than the paper is
+  /// not printed.
+  ///
+  /// An EAN number may come with or without its check digit; it is checked
+  /// or added here, and both outputs carry the full number. Text output
+  /// shows the content in brackets, for example `[EAN-13: 4006381333931]`.
+  ///
+  /// Throws an [ArgumentError] when [data] is not valid for [type], and a
+  /// [RangeError] for a [height] or [moduleWidth] outside its range.
+  void barcode(
+    String data, {
+    ReceiptBarcode type = ReceiptBarcode.code128,
+    int height = 80,
+    int moduleWidth = 2,
+    ReceiptBarcodeText text = ReceiptBarcodeText.below,
+    ReceiptAlign align = ReceiptAlign.center,
+  }) {
+    RangeError.checkValueInInterval(height, 1, 255, 'height');
+    RangeError.checkValueInInterval(moduleWidth, 2, 6, 'moduleWidth');
+    final content = barcodeContent(type, data);
+    final commands = barcodeCommands(
+      type,
+      content,
+      height: height,
+      moduleWidth: moduleWidth,
+      text: text,
+    );
+    _items.add(
+      _Code(codeLines(type.label, content, width, align), commands, align),
+    );
+  }
+
   /// Adds [lines] empty lines.
   ///
   /// Throws a [RangeError] outside 1 to 255, the range of the printer command.
@@ -149,6 +225,8 @@ final class Receipt {
 
   /// The receipt line by line, without line endings.
   ///
+  /// A QR code or barcode is a line with its kind and content in brackets.
+  ///
   /// A line of double-width text has a space after each character, so it
   /// takes the columns it takes on paper. Double height cannot be shown in
   /// text: such a line is one line here and two line heights on paper.
@@ -157,6 +235,7 @@ final class Receipt {
       ...switch (item) {
         _Lines(:final lines, :final size) when size.isWide => lines.map(spread),
         _Lines(:final lines) => lines,
+        _Code(:final lines) => lines,
         _Feed(:final lines) => List.filled(lines, ''),
         _Cut() => const <String>[],
       },
@@ -209,6 +288,14 @@ final class Receipt {
           }
           if (scale != 0) bytes.add([gs, 0x21, 0]);
           if (bold) bytes.add([esc, 0x45, 0]);
+        case _Code(:final commands, :final align):
+          // The printer draws the symbol, so it has to place it as well:
+          // ESC a 1 is the middle, 2 the right edge, 0 back to the left.
+          if (align != ReceiptAlign.left) {
+            bytes.add([esc, 0x61, align == ReceiptAlign.center ? 1 : 2]);
+          }
+          bytes.add(commands);
+          if (align != ReceiptAlign.left) bytes.add([esc, 0x61, 0]);
         case _Feed(:final lines):
           bytes.add([esc, 0x64, lines]);
         case _Cut(:final partial):

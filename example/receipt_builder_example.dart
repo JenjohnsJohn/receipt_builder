@@ -35,6 +35,16 @@ void main() {
     ..row('TOTAL EUR', '13.50', bold: true);
   print(table.toText());
 
+  // A link to the digital receipt and an order number, drawn by the
+  // printer. In text they are a line each, with the content in brackets.
+  final codes = Receipt(width: 32)
+    ..text('Your receipt online', align: ReceiptAlign.center)
+    ..qrCode('https://example.com/r/4711')
+    ..feed()
+    ..barcode('ORDER-4711');
+  print(codes.toText());
+  print('${codes.toEscPos().length} bytes with a QR code and a barcode\n');
+
   // What goes to the printer, over whatever connection the app has
   // (Bluetooth, USB, a socket on port 9100).
   final bytes = receipt.toEscPos(codePage: 16);
