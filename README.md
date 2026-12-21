@@ -158,11 +158,39 @@ Text output has a line with the kind and the content in brackets where the paper
 | Call | Settings |
 | --- | --- |
 | `qrCode(data)` | `moduleSize:` dots per square, 1 to 16 (default 6); `correction:` `low`, `medium` (default), `quartile` or `high`; `align:` |
-| `barcode(data)` | `type:` `code128` (default), `ean13` or `ean8`; `height:` in dots (default 80); `moduleWidth:` 2 to 6 dots (default 2); `text:` readable digits `below` (default), `above` or `none`; `align:` |
+| `barcode(data)` | `type:` one of the kinds below (default `code128`); `height:` in dots (default 80); `moduleWidth:` 2 to 6 dots (default 2); `text:` readable digits `below` (default), `above` or `none`; `align:` |
+
+| `ReceiptBarcode` | Content | `GS k` type |
+| --- | --- | --- |
+| `code128` | Code 128, code set B: the ASCII characters from space to `~` | 73 |
+| `code128C` | Code 128, code set C: an even number of digits | 73 |
+| `ean13` | 12 digits, or 13 with the check digit | 67 |
+| `ean8` | 7 digits, or 8 with the check digit | 68 |
+| `upcA` | 11 digits, or 12 with the check digit | 65 |
+| `code39` | Digits, capital letters, space and `- . $ / + %` | 69 |
+| `itf` | An even number of digits | 70 |
+
+```dart
+final labels = Receipt(width: 32)
+  ..barcode('03600029145', type: ReceiptBarcode.upcA)
+  ..barcode('PART-4711', type: ReceiptBarcode.code39)
+  ..barcode('00012345678905', type: ReceiptBarcode.itf)
+  ..barcode('2026122100004711', type: ReceiptBarcode.code128C);
+```
+
+```
+     [UPC-A: 036000291452]
+      [CODE39: PART-4711]
+     [ITF: 00012345678905]
+  [CODE128: 2026122100004711]
+```
 
 - QR content is sent as UTF-8. The printer picks the smallest symbol that holds it.
-- Code 128 uses code set B: the ASCII characters from space to `~`.
-- An EAN number may come with or without its check digit. A missing one is added, a wrong one throws, and both outputs carry the full number.
+- An EAN or UPC-A number may come with or without its check digit. A missing one is added, a wrong one throws, and both outputs carry the full number.
+- Code 128 set C packs two digits into each bar pattern, so a long number is about half as wide as in set B. Both print as `CODE128` in text output, because a scanner reads the same content from either.
+- Code 39 and ITF are sent as given. The package adds no check digit to them; if your scanner expects one, put it in the content. The printer adds the start and stop character of Code 39, so `*` is not accepted in the content, and lower-case letters are not part of Code 39.
+- ITF needs an even number of digits. Put a `0` in front of an odd one.
+- Printers differ in the kinds of barcode they have. The numbers in the table are the ones in the ESC/POS command reference; a printer that does not know a kind prints nothing or prints the content as text. Check the manual or the self-test page.
 - Codes are centred unless you pass `align:`.
 - A symbol wider than the paper is not printed by the printer. On 58 mm paper keep QR content short or lower `moduleSize`; a long Code 128 needs 80 mm paper.
 
@@ -205,7 +233,7 @@ dart pub add receipt_builder
 | `columns(columns, gap:, bold:)` | A table row. Each `ReceiptColumn` has its text, an optional width and its own alignment. |
 | `rule([character])` | A line across the paper. |
 | `qrCode(data, moduleSize:, correction:, align:)` | A QR code drawn by the printer. A bracketed line in text output. |
-| `barcode(data, type:, height:, moduleWidth:, text:, align:)` | A Code 128, EAN-13 or EAN-8 barcode drawn by the printer. A bracketed line in text output. |
+| `barcode(data, type:, height:, moduleWidth:, text:, align:)` | A Code 128, EAN, UPC-A, Code 39 or ITF barcode drawn by the printer. A bracketed line in text output. |
 | `feed([lines])` | Empty lines. |
 | `cut(partial:)` | Cuts the paper. Ignored in text output. |
 | `openDrawer(pin:, on:, off:)` | Opens the cash drawer plugged into the printer. Ignored in text output. |
@@ -223,21 +251,20 @@ dart pub add receipt_builder
 - **The code page is chosen at the output, not in the receipt.** Layout counts characters and both code pages are one byte per character, so the same `Receipt` can go to two printers with different tables. Only `toEscPos` knows about bytes.
 - **The printer's table is selected only when asked.** The number of a table differs between printer families, so `toEscPos(codePage:)` sends `ESC t n` only when you pass it, and `charset:` never sends it for you. Without it, only ASCII is certain to print as written.
 - **Codes are the one place where the printer aligns.** Text is placed with spaces, but a QR code or barcode is drawn by the printer and its width in dots is not known here. So a code is wrapped in the printer's alignment command (`ESC a`), which is set back to the left right after it; text never depends on it.
-- **Code content is counted, not escaped.** The commands for QR codes and barcodes carry the length of the content in front of it, so the printer reads exactly that many bytes as content. Barcode content is also checked when it is added: Code 128 takes printable ASCII only, EAN takes digits and a correct check digit.
+- **Code content is counted, not escaped.** The commands for QR codes and barcodes carry the length of the content in front of it, so the printer reads exactly that many bytes as content. Barcode content is also checked when it is added: Code 128 takes printable ASCII only, EAN and UPC-A take digits and a correct check digit, Code 39 its own 43 characters, ITF an even number of digits.
 - **The drawer is part of the job, not a second call.** A sale in cash is one thing for the app: print and open. With the pulse inside the receipt, both travel in one write, in the order they were added, and a job that fails on the way opens no drawer without a receipt. The times are `Duration`s and are checked when the call is made; the printer would silently take a byte that means something else.
 - **Every job starts with a reset** (`ESC @`), so bold or a code page left behind by an earlier job does not leak into this one.
 
 ## Limits
 
 - Sizes are normal and double. Larger multipliers, table rows (`columns`) in a large size and scripts with wide characters are not supported yet.
-- No images. The drawer can be opened, but its state (open or closed) is not read. Barcodes are Code 128 (set B), EAN-13 and EAN-8; QR codes are model 2. The package cannot tell whether a code fits on the paper, because the printer decides its size.
+- No images. The drawer can be opened, but its state (open or closed) is not read. Barcodes are Code 128 (set B or set C, not mixed in one symbol), EAN-13, EAN-8, UPC-A, Code 39 and ITF; UPC-E, Codabar and Code 93 are not there. QR codes are model 2. The package cannot tell whether a code fits on the paper, because the printer decides its size.
 - Windows-1252 and PC858 only. Cyrillic, Greek and other tables are not there yet, and one receipt uses one code page.
 - Sending the bytes is up to the app: the package has no Bluetooth, USB or network code, on purpose.
 
 ## Roadmap
 
 - More code pages (Cyrillic, Greek)
-- More barcode types (Code 39, ITF, UPC-A)
 - A test run on real hardware, with the models listed here
 
 ## Develop
