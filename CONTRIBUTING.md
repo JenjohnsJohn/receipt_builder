@@ -31,7 +31,8 @@ A photo of the paper helps, but please cover anything that identifies a shop or 
 
 The ESC/POS bytes are pinned by tests and have not been run on hardware yet. If you print the
 example on a printer, open an issue with the model, the code page table you used and whether bold,
-large text, the rule and the cut came out as in `toText()`. Models that work will be listed in the README.
+large text, the rule and the cut came out as in `toText()`, and whether the QR code and the barcode
+scan. Models that work will be listed in the README.
 
 ## Adding a code page
 
@@ -53,7 +54,8 @@ The package only handles code pages with one byte per character; layout counts c
 
 - Sending bytes to a printer (Bluetooth, USB, network). The package returns bytes; transport belongs to the app.
 - Dependencies. The package has none, and a feature that needs one should be a separate package.
-- Alignment through printer commands. Layout is done with spaces so that `toText()` and the paper agree.
+- Aligning text through printer commands. Text is laid out with spaces so that `toText()` and the paper
+  agree. Only QR codes and barcodes, which the printer draws itself, are placed with its alignment command.
 
 ## Style
 
