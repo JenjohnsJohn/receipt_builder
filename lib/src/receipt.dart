@@ -184,9 +184,14 @@ final class Receipt {
   /// characters above or below the bars. A barcode wider than the paper is
   /// not printed.
   ///
-  /// An EAN number may come with or without its check digit; it is checked
-  /// or added here, and both outputs carry the full number. Text output
-  /// shows the content in brackets, for example `[EAN-13: 4006381333931]`.
+  /// An EAN or UPC-A number may come with or without its check digit; it is
+  /// checked or added here, and both outputs carry the full number. Code 39
+  /// and ITF are sent as given, without a check digit of their own. Text
+  /// output shows the content in brackets, for example
+  /// `[EAN-13: 4006381333931]`.
+  ///
+  /// The kinds are those of the ESC/POS command `GS k`. Not every printer
+  /// has all of them, so check the manual or the self-test page of yours.
   ///
   /// Throws an [ArgumentError] when [data] is not valid for [type], and a
   /// [RangeError] for a [height] or [moduleWidth] outside its range.
