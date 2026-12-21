@@ -32,7 +32,14 @@ void main() {
     ..columns(line('2', 'Flat white', '3.50', '7.00'))
     ..columns(line('1', 'Cheese toastie with pickles', '6.50', '6.50'))
     ..rule()
-    ..row('TOTAL EUR', '13.50', bold: true);
+    ..columns(
+      const [
+        ReceiptColumn('TOTAL'),
+        ReceiptColumn('13.50', width: 6, align: right),
+      ],
+      bold: true,
+      size: ReceiptSize.large,
+    );
   print(table.toText());
 
   // A link to the digital receipt and an order number, drawn by the

@@ -5,6 +5,7 @@
 - `ReceiptBarcode.itf`: ITF (Interleaved 2 of 5), an even number of digits.
 - `ReceiptBarcode.code128C`: Code 128 with code set C, an even number of digits at two per bar pattern. `code128` is unchanged and still sends code set B.
 - Code that switches over every `ReceiptBarcode` value needs a case for the new ones.
+- `size:` on `Receipt.columns`: a table row in double width, double height or both. A wide row is laid out on half the columns, and its widths and gap count characters of that size.
 
 ## 0.6.1
 
