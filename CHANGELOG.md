@@ -1,3 +1,7 @@
+## 0.6.1
+
+- Docs: the README says the package is on pub.dev and installs it with `dart pub add receipt_builder`. No code changes.
+
 ## 0.6.0
 
 - `Receipt.openDrawer`: opens the cash drawer plugged into the printer (`ESC p`), on pin 2 or pin 5, with the length of the pulse and of the pause after it. It is sent where it was added, so the drawer can open before the receipt prints or after it. Text output ignores it.
