@@ -33,12 +33,28 @@ enum ReceiptBarcode {
   /// an order number.
   code128('CODE128'),
 
+  /// Code 128 with code set C: an even number of digits, two in each bar
+  /// pattern. About half as wide as [code128] for the same number.
+  code128C('CODE128'),
+
   /// EAN-13, the article number on retail goods: 12 digits, or 13 with the
   /// check digit.
   ean13('EAN-13'),
 
   /// EAN-8, the short article number: 7 digits, or 8 with the check digit.
-  ean8('EAN-8');
+  ean8('EAN-8'),
+
+  /// UPC-A, the article number on retail goods in North America: 11 digits,
+  /// or 12 with the check digit.
+  upcA('UPC-A'),
+
+  /// Code 39: digits, capital letters, space and `- . $ / + %`. Wider than
+  /// Code 128, but read by older scanners.
+  code39('CODE39'),
+
+  /// ITF (Interleaved 2 of 5): an even number of digits, common on shipping
+  /// cartons.
+  itf('ITF');
 
   const ReceiptBarcode(this.label);
 
@@ -107,7 +123,8 @@ List<int> qrCommands(
 
 final _digits = RegExp(r'^[0-9]+$');
 
-/// The check digit that follows [digits] in an EAN-13 or EAN-8 number.
+/// The check digit that follows [digits] in an EAN-13, EAN-8 or UPC-A
+/// number.
 ///
 /// Counted from the right, the digits weigh 3, 1, 3, 1 and so on; the check
 /// digit brings the sum to a multiple of ten.
@@ -120,8 +137,10 @@ int eanCheckDigit(String digits) {
   return (10 - sum % 10) % 10;
 }
 
-/// The content of a barcode as it is printed: an EAN number always with its
-/// check digit, Code 128 as given.
+final _code39 = RegExp(r'^[0-9A-Z \-.$/+%]+$');
+
+/// The content of a barcode as it is printed: an EAN or UPC-A number always
+/// with its check digit, every other kind as given.
 ///
 /// Throws an [ArgumentError] when [data] is not valid for [type].
 String barcodeContent(ReceiptBarcode type, String data) {
@@ -144,8 +163,53 @@ String barcodeContent(ReceiptBarcode type, String data) {
         throw ArgumentError.value(data, 'data', 'Too long for one barcode');
       }
       return data;
-    case ReceiptBarcode.ean13 || ReceiptBarcode.ean8:
-      final full = type == ReceiptBarcode.ean13 ? 13 : 8;
+    case ReceiptBarcode.code128C:
+      if (!_digits.hasMatch(data) || data.length.isOdd) {
+        throw ArgumentError.value(
+          data,
+          'data',
+          'Code 128 set C is an even number of digits',
+        );
+      }
+      // Two bytes for the code set and one for every pair of digits.
+      if (2 + data.length ~/ 2 > 255) {
+        throw ArgumentError.value(data, 'data', 'Too long for one barcode');
+      }
+      return data;
+    case ReceiptBarcode.code39:
+      if (data.isEmpty) {
+        throw ArgumentError.value(data, 'data', 'Must not be empty');
+      }
+      if (!_code39.hasMatch(data)) {
+        throw ArgumentError.value(
+          data,
+          'data',
+          'Code 39 has digits, capital letters, space and - . \$ / + % only',
+        );
+      }
+      if (data.length > 255) {
+        throw ArgumentError.value(data, 'data', 'Too long for one barcode');
+      }
+      return data;
+    case ReceiptBarcode.itf:
+      if (!_digits.hasMatch(data) || data.length.isOdd) {
+        throw ArgumentError.value(
+          data,
+          'data',
+          'ITF is an even number of digits; put a 0 in front of an odd one',
+        );
+      }
+      // The largest even number one length byte can carry.
+      if (data.length > 254) {
+        throw ArgumentError.value(data, 'data', 'Too long for one barcode');
+      }
+      return data;
+    case ReceiptBarcode.ean13 || ReceiptBarcode.ean8 || ReceiptBarcode.upcA:
+      final full = switch (type) {
+        ReceiptBarcode.ean13 => 13,
+        ReceiptBarcode.upcA => 12,
+        _ => 8,
+      };
       if (!_digits.hasMatch(data) ||
           (data.length != full && data.length != full - 1)) {
         throw ArgumentError.value(
@@ -186,12 +250,23 @@ List<int> barcodeCommands(
       0x42,
       ...content.replaceAll('{', '{{').codeUnits,
     ],
-    ReceiptBarcode.ean13 || ReceiptBarcode.ean8 => content.codeUnits,
+    // "{C" selects code set C; every pair of digits is one byte, 0 to 99.
+    ReceiptBarcode.code128C => [
+      0x7B,
+      0x43,
+      for (var i = 0; i < content.length; i += 2)
+        int.parse(content.substring(i, i + 2)),
+    ],
+    // The printer adds the start and stop character of Code 39 and ITF.
+    _ => content.codeUnits,
   };
   final system = switch (type) {
+    ReceiptBarcode.upcA => 65,
     ReceiptBarcode.ean13 => 67,
     ReceiptBarcode.ean8 => 68,
-    ReceiptBarcode.code128 => 73,
+    ReceiptBarcode.code39 => 69,
+    ReceiptBarcode.itf => 70,
+    ReceiptBarcode.code128 || ReceiptBarcode.code128C => 73,
   };
   return [
     _gs, 0x68, height, //

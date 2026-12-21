@@ -246,6 +246,297 @@ void main() {
       receipt.barcode('1', height: 255, moduleWidth: 6);
     });
 
+    test('UPC-A gets its check digit', () {
+      final receipt = Receipt()
+        ..barcode(
+          '03600029145',
+          type: ReceiptBarcode.upcA,
+          align: ReceiptAlign.left,
+        );
+      expect(body(receipt), [
+        0x1D, 0x68, 80, // height
+        0x1D, 0x77, 2, // module width
+        0x1D, 0x48, 2, // text below
+        0x1D, 0x6B, 65, 12, ...'036000291452'.codeUnits, //
+      ]);
+      expect(receipt.toLines(), ['[UPC-A: 036000291452]']);
+    });
+
+    test('UPC-A with a check digit is checked', () {
+      final receipt = Receipt()
+        ..barcode(
+          '036000291452',
+          type: ReceiptBarcode.upcA,
+          align: ReceiptAlign.left,
+        );
+      expect(receipt.toLines(), ['[UPC-A: 036000291452]']);
+      expect(body(receipt).sublist(9), [
+        0x1D, 0x6B, 65, 12, ...'036000291452'.codeUnits, //
+      ]);
+      expect(
+        () => receipt.barcode('036000291453', type: ReceiptBarcode.upcA),
+        throwsArgumentError,
+      );
+      // 3 * (0+2+4+6+8+0) + (1+3+5+7+9) = 85, so the check digit is 5.
+      receipt.barcode(
+        '01234567890',
+        type: ReceiptBarcode.upcA,
+        align: ReceiptAlign.left,
+      );
+      expect(receipt.toLines().last, '[UPC-A: 012345678905]');
+    });
+
+    test('UPC-A is 11 or 12 digits', () {
+      final receipt = Receipt();
+      for (final data in [
+        '',
+        '0360002914',
+        '0360002914520',
+        '0360002914A',
+        '03600 29145',
+        '4006381333931',
+      ]) {
+        expect(
+          () => receipt.barcode(data, type: ReceiptBarcode.upcA),
+          throwsArgumentError,
+          reason: data,
+        );
+      }
+      expect(receipt.toLines(), isEmpty);
+    });
+
+    test('Code 39 is sent as given, with its length', () {
+      final receipt = Receipt()
+        ..barcode(
+          'PART-47',
+          type: ReceiptBarcode.code39,
+          align: ReceiptAlign.left,
+        );
+      expect(body(receipt), [
+        0x1D, 0x68, 80, // height
+        0x1D, 0x77, 2, // module width
+        0x1D, 0x48, 2, // text below
+        0x1D, 0x6B, 69, 7, 0x50, 0x41, 0x52, 0x54, 0x2D, 0x34, 0x37, //
+      ]);
+      expect(receipt.toLines(), ['[CODE39: PART-47]']);
+    });
+
+    test('Code 39 takes each of its 43 characters', () {
+      const all = r'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ -.$/+%';
+      expect(all, hasLength(43));
+      final receipt = Receipt(width: 60)
+        ..barcode(all, type: ReceiptBarcode.code39, align: ReceiptAlign.left);
+      expect(body(receipt).sublist(9), [
+        0x1D, 0x6B, 69, 43, ...all.codeUnits, //
+      ]);
+      expect(receipt.toLines(), ['[CODE39: $all]']);
+    });
+
+    test('Code 39 rejects what it has no bars for', () {
+      final receipt = Receipt();
+      // The printer adds the start and stop character, so * is not content.
+      for (final data in [
+        '',
+        'part-47',
+        '*PART*',
+        'A*B',
+        'A_B',
+        'A,B',
+        'CAFÉ',
+        'A\x1B@',
+        'A\nB',
+      ]) {
+        expect(
+          () => receipt.barcode(data, type: ReceiptBarcode.code39),
+          throwsArgumentError,
+          reason: data,
+        );
+      }
+      expect(receipt.toLines(), isEmpty);
+    });
+
+    test('Code 39 is as long as one command can carry', () {
+      final receipt = Receipt()
+        ..barcode(
+          'A' * 255,
+          type: ReceiptBarcode.code39,
+          align: ReceiptAlign.left,
+        );
+      expect(body(receipt)[12], 255);
+      expect(body(receipt), hasLength(9 + 4 + 255));
+      expect(
+        () => receipt.barcode('A' * 256, type: ReceiptBarcode.code39),
+        throwsArgumentError,
+      );
+    });
+
+    test('ITF is sent as given, with its length', () {
+      final receipt = Receipt()
+        ..barcode('001234', type: ReceiptBarcode.itf, align: ReceiptAlign.left);
+      expect(body(receipt), [
+        0x1D, 0x68, 80, // height
+        0x1D, 0x77, 2, // module width
+        0x1D, 0x48, 2, // text below
+        0x1D, 0x6B, 70, 6, 0x30, 0x30, 0x31, 0x32, 0x33, 0x34, //
+      ]);
+      expect(receipt.toLines(), ['[ITF: 001234]']);
+    });
+
+    test('ITF is an even number of digits', () {
+      final receipt = Receipt();
+      for (final data in ['', '1', '123', '12A4', '12 4', '12.4', '12\n4']) {
+        expect(
+          () => receipt.barcode(data, type: ReceiptBarcode.itf),
+          throwsArgumentError,
+          reason: data,
+        );
+      }
+      expect(receipt.toLines(), isEmpty);
+
+      receipt.barcode('12', type: ReceiptBarcode.itf, align: ReceiptAlign.left);
+      expect(body(receipt).sublist(9), [0x1D, 0x6B, 70, 2, 0x31, 0x32]);
+    });
+
+    test('ITF is as long as one command can carry', () {
+      final receipt = Receipt()
+        ..barcode(
+          '1' * 254,
+          type: ReceiptBarcode.itf,
+          align: ReceiptAlign.left,
+        );
+      expect(body(receipt)[12], 254);
+      expect(body(receipt), hasLength(9 + 4 + 254));
+      expect(
+        () => receipt.barcode('1' * 256, type: ReceiptBarcode.itf),
+        throwsArgumentError,
+      );
+    });
+
+    test('Code 128 set C sends a byte for every pair of digits', () {
+      final receipt = Receipt()
+        ..barcode(
+          '00129934',
+          type: ReceiptBarcode.code128C,
+          align: ReceiptAlign.left,
+        );
+      expect(body(receipt), [
+        0x1D, 0x68, 80, // height
+        0x1D, 0x77, 2, // module width
+        0x1D, 0x48, 2, // text below
+        0x1D, 0x6B, 73, 6, 0x7B, 0x43, 0, 12, 99, 34, // {C 00 12 99 34
+      ]);
+      expect(receipt.toLines(), ['[CODE128: 00129934]']);
+    });
+
+    test('Code 128 set C is half as long as set B', () {
+      const number = '2026122100004711';
+      final setB = body(Receipt()..barcode(number, align: ReceiptAlign.left));
+      final setC = body(
+        Receipt()..barcode(
+          number,
+          type: ReceiptBarcode.code128C,
+          align: ReceiptAlign.left,
+        ),
+      );
+      expect(setB.sublist(9, 15), [0x1D, 0x6B, 73, 18, 0x7B, 0x42]);
+      expect(setC.sublist(9), [
+        0x1D, 0x6B, 73, 10, 0x7B, 0x43, 20, 26, 12, 21, 0, 0, 47, 11, //
+      ]);
+    });
+
+    test('Code 128 set C is an even number of digits', () {
+      final receipt = Receipt();
+      for (final data in ['', '1', '123', '12A4', '12 4', '12{4', '12\x1B4']) {
+        expect(
+          () => receipt.barcode(data, type: ReceiptBarcode.code128C),
+          throwsArgumentError,
+          reason: data,
+        );
+      }
+      expect(receipt.toLines(), isEmpty);
+    });
+
+    test('Code 128 set C is as long as one command can carry', () {
+      final receipt = Receipt()
+        ..barcode(
+          '98' * 253,
+          type: ReceiptBarcode.code128C,
+          align: ReceiptAlign.left,
+        );
+      final bytes = body(receipt);
+      expect(bytes.sublist(9, 15), [0x1D, 0x6B, 73, 255, 0x7B, 0x43]);
+      expect(bytes.sublist(15), List.filled(253, 98));
+      expect(
+        () => receipt.barcode('98' * 254, type: ReceiptBarcode.code128C),
+        throwsArgumentError,
+      );
+    });
+
+    test('every kind takes the settings and the alignment', () {
+      const samples = {
+        ReceiptBarcode.code128: 'A-47',
+        ReceiptBarcode.code128C: '4711',
+        ReceiptBarcode.ean13: '4006381333931',
+        ReceiptBarcode.ean8: '73513537',
+        ReceiptBarcode.upcA: '036000291452',
+        ReceiptBarcode.code39: 'A-47',
+        ReceiptBarcode.itf: '4711',
+      };
+      const systems = {
+        ReceiptBarcode.code128: 73,
+        ReceiptBarcode.code128C: 73,
+        ReceiptBarcode.ean13: 67,
+        ReceiptBarcode.ean8: 68,
+        ReceiptBarcode.upcA: 65,
+        ReceiptBarcode.code39: 69,
+        ReceiptBarcode.itf: 70,
+      };
+      for (final type in ReceiptBarcode.values) {
+        final bytes = body(
+          Receipt()..barcode(
+            samples[type]!,
+            type: type,
+            height: 60,
+            moduleWidth: 3,
+            text: ReceiptBarcodeText.above,
+          ),
+        );
+        expect(bytes.take(15), [
+          0x1B, 0x61, 1, //
+          0x1D, 0x68, 60, 0x1D, 0x77, 3, 0x1D, 0x48, 1, //
+          0x1D, 0x6B, systems[type]!, //
+        ], reason: type.name);
+        // The length byte counts exactly what lies before the alignment
+        // is set back.
+        expect(bytes[15], bytes.length - 16 - 3, reason: type.name);
+        expect(bytes.skip(bytes.length - 3), [0x1B, 0x61, 0]);
+      }
+    });
+
+    test('the new kinds are bracketed lines in text', () {
+      final receipt = Receipt(width: 24)
+        ..barcode('03600029145', type: ReceiptBarcode.upcA)
+        ..barcode(
+          'PART-4711',
+          type: ReceiptBarcode.code39,
+          align: ReceiptAlign.right,
+        )
+        ..barcode(
+          '00012345678905',
+          type: ReceiptBarcode.itf,
+          align: ReceiptAlign.left,
+        )
+        ..barcode('2026122100004711', type: ReceiptBarcode.code128C);
+      expect(receipt.toLines(), [
+        ' [UPC-A: 036000291452]',
+        '     [CODE39: PART-4711]',
+        '[ITF: 00012345678905]',
+        // Too long for one line: wrapped, and each line centred.
+        '       [CODE128:',
+        '   2026122100004711]',
+      ]);
+    });
+
     test('is a bracketed line in text, placed like text', () {
       final receipt = Receipt(width: 24)
         ..barcode('ORDER-4711')
