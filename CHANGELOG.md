@@ -1,3 +1,9 @@
+## 0.8.0
+
+- `ReceiptCharset.pc852`: the Latin letters of Central Europe (Polish, Czech, Slovak, Hungarian, Croatian, Slovenian) with box-drawing characters. Table 18 on Epson-compatible printers. It has no euro sign.
+- `ReceiptCharset.pc866`: Cyrillic for Russian and Bulgarian, with `Ё Є Ї Ў`, `№` and box-drawing characters. Table 17 on Epson-compatible printers. The Ukrainian and Belarusian `і` is not in the code page.
+- Code that switches over every `ReceiptCharset` value needs a case for the new ones.
+
 ## 0.7.0
 
 - `ReceiptBarcode.upcA`: UPC-A, 11 digits or 12 with the check digit. A missing check digit is added, a wrong one throws, as for EAN.

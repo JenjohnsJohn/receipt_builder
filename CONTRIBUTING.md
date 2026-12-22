@@ -39,11 +39,11 @@ scan, and whether `openDrawer()` opened a drawer (with the drawer model and the 
 A code page is one file in `lib/src/` and one value of `ReceiptCharset`:
 
 1. Write the upper half of the table (bytes 0x80 to 0xFF) as eight strings of sixteen characters, in
-   code-page order, the way `lib/src/pc858.dart` does. It can then be read against a published chart
-   of the code page.
+   code-page order, and hand it to `HighTable`, the way `lib/src/pc858.dart` does. It can then be read
+   against a published chart of the code page.
 2. Add the value to `ReceiptCharset` with a doc comment that says what the code page has, and route
    `encode` to the new function.
-3. Add tests like `test/pc858_test.dart`: a few known bytes, `?` for a character the page does not
+3. Add tests like `test/pc852_test.dart`: a few known bytes, `?` for a character the page does not
    have, `?` for control characters, and the check that every byte from 0x80 to 0xFF is produced by
    exactly one character.
 4. Say in the pull request which chart the table was checked against.
