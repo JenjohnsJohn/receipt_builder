@@ -80,4 +80,15 @@ void main() {
   // For a printer that has PC858 and no Windows-1252 table.
   final pc858 = receipt.toEscPos(charset: ReceiptCharset.pc858, codePage: 19);
   print('${pc858.length} bytes as PC858');
+
+  // Polish letters need PC852, which has no euro sign: the currency is
+  // written out. The same calls with ReceiptCharset.pc866 print Cyrillic.
+  final polish = Receipt(width: 32)
+    ..row('Pączek z różą', '4,50')
+    ..row('Żurek', '18,00')
+    ..rule('─')
+    ..row('RAZEM PLN', '22,50', bold: true);
+  print(polish.toText());
+  final pc852 = polish.toEscPos(charset: ReceiptCharset.pc852, codePage: 18);
+  print('${pc852.length} bytes as PC852');
 }
