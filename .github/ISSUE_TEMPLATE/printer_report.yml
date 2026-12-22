@@ -1,0 +1,56 @@
+name: Result from a real printer
+description: You printed the example on hardware. Models that work are listed in the README.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The ESC/POS bytes are pinned by tests and have not been run on hardware by the maintainer.
+        Print `dart run example/receipt_builder_example.dart` (or your own receipt) and say what came out.
+  - type: input
+    id: model
+    attributes:
+      label: Printer model
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: receipt_builder version
+      placeholder: "0.7.0"
+    validations:
+      required: true
+  - type: input
+    id: paper
+    attributes:
+      label: Paper width and the width passed to Receipt
+      placeholder: "58 mm, width 32"
+    validations:
+      required: true
+  - type: input
+    id: codepage
+    attributes:
+      label: Charset and code page table
+      description: The `ReceiptCharset` and the number passed as `codePage`.
+      placeholder: "pc858, table 19"
+  - type: checkboxes
+    id: worked
+    attributes:
+      label: What came out as in toText()
+      description: Tick what worked. Leave empty what failed or what you did not try, and say which below.
+      options:
+        - label: Plain text, rows and table columns line up
+        - label: Bold
+        - label: Double width and double height, also in table rows
+        - label: The rule and the paper cut
+        - label: Characters beyond ASCII (umlauts, the euro sign)
+        - label: The QR code scans
+        - label: The barcodes scan
+        - label: openDrawer() opened the drawer
+  - type: textarea
+    id: notes
+    attributes:
+      label: What did not work, or was not tried
+      description: For barcodes the kind (EAN-13, UPC-A, Code 39, ITF, Code 128). For the drawer its model and the pulse you used.
+  - type: markdown
+    attributes:
+      value: A photo of the paper helps. Please cover anything that identifies a shop or a customer.
