@@ -1,5 +1,7 @@
 import 'cp1252.dart';
+import 'pc852.dart';
 import 'pc858.dart';
+import 'pc866.dart';
 
 /// The code page the text of a receipt is encoded in for the printer.
 ///
@@ -16,7 +18,23 @@ enum ReceiptCharset {
   /// Epson-compatible printers.
   ///
   /// Many low-cost printers have this table and no Windows-1252.
-  pc858;
+  pc858,
+
+  /// PC852: the Latin letters of Central Europe (Polish, Czech, Slovak,
+  /// Hungarian, Croatian, Slovenian, Romanian with `ş` and `ţ`) and
+  /// box-drawing characters. Table 18 on Epson-compatible printers.
+  ///
+  /// It has `ä ö ü ß` as well, but no euro sign: `€` is printed as `?`, so
+  /// write the currency as `EUR`.
+  pc852,
+
+  /// PC866: Cyrillic for Russian and Bulgarian, with `Ё Є Ї Ў`, `№` and
+  /// box-drawing characters. Table 17 on Epson-compatible printers.
+  ///
+  /// The Ukrainian and Belarusian `і` and the Ukrainian `ґ` are not in the
+  /// code page and are printed as `?`. It has no euro sign and no accented
+  /// Latin letters.
+  pc866;
 
   /// The bytes of [text] in this code page, one per character.
   ///
@@ -25,5 +43,7 @@ enum ReceiptCharset {
   List<int> encode(String text) => switch (this) {
     windows1252 => encodeCp1252(text),
     pc858 => encodePc858(text),
+    pc852 => encodePc852(text),
+    pc866 => encodePc866(text),
   };
 }
