@@ -126,7 +126,7 @@ A wide row has half as many characters as a normal one, so it does not line up w
 
 ## Code pages
 
-A thermal printer prints bytes from a code page, not Unicode. `toEscPos` encodes Windows-1252 by default; pass `charset:` for a printer that has no such table. Many low-cost models have PC858 instead.
+A thermal printer prints bytes from a code page, not Unicode. `toEscPos` encodes Windows-1252 by default; pass `charset:` for a printer that has no such table, or for text Windows-1252 cannot hold. Many low-cost models have PC858 instead.
 
 ```dart
 final bytes = receipt.toEscPos(
@@ -139,10 +139,24 @@ final bytes = receipt.toEscPos(
 | --- | --- | --- |
 | `windows1252` | Western European letters, `€`, typographic punctuation (`…`, `–`) | 16 |
 | `pc858` | Western European letters, `€`, box-drawing characters (`─ │ ┌ ═ █`) | 19 |
+| `pc852` | Central European Latin letters (`ą ć ę ł ń ś ź ż`, `č ď ě ň ř š ť ů ž`, `ő ű`, `đ`), `ä ö ü ß`, box-drawing characters; no `€` | 18 |
+| `pc866` | Cyrillic for Russian and Bulgarian, `Ё Є Ї Ў`, `№`, box-drawing characters; no `€`, no accented Latin letters | 17 |
 
 `charset` says how the text becomes bytes and `codePage` tells the printer which table to print them with. The two belong together: the bytes of one code page printed with the table of another give wrong letters, with every column still in place. The table numbers are the printer's, so check them in its manual or on its self-test page.
 
-With PC858 a rule can be a solid line: `receipt.rule('─')`.
+With the three PC code pages a rule can be a solid line: `receipt.rule('─')`.
+
+```dart
+final receipt = Receipt(width: 32)
+  ..row('Pączek z różą', '4,50')
+  ..row('Żurek', '18,00')
+  ..rule('─')
+  ..row('RAZEM PLN', '22,50', bold: true);
+
+final bytes = receipt.toEscPos(charset: ReceiptCharset.pc852, codePage: 18);
+```
+
+What a code page does not have is printed as `?`, and that is worth a look before a shop goes live: PC852 and PC866 have no euro sign, so write `EUR`. PC852 has the Romanian `ş` and `ţ` with a cedilla, not `ș` and `ț` with a comma below. PC866 has `є ї ў` but not the `і` of Ukrainian and Belarusian or the Ukrainian `ґ`.
 
 ## QR codes and barcodes
 
@@ -263,8 +277,8 @@ dart pub add receipt_builder
 - **A table is rows that use the same widths.** There is no table object that has to see all rows before it can print the first: `columns` lays out one row, and rows line up because the caller passes the same widths each time. A fixed width is kept as given; a text that is longer wraps, it is never cut. That costs a line of paper but never a digit of a price.
 - **Wide text is laid out, not just switched on.** Sending the double-width command alone would let the printer wrap a line wherever it runs out of paper. The package halves the column count first, so a wide line wraps between words and a wide row still ends at the right edge. A value that no longer fits throws when it is added. The size is set per item and reset after it (`GS ! 0`), like bold.
 - **Text cannot carry printer commands.** Article names and notes are typed by people. Control characters are replaced with spaces during layout and again with `?` when encoding, so a name containing an escape character cannot reset the printer or cut the paper. There is a test for it.
-- **One byte per character, and `?` for the rest.** Thermal printers print bytes from a code page, not Unicode. The package encodes Windows-1252 or PC858 and prints `?` for a character the chosen code page does not have, so a missing character is visible on paper and never shifts the columns.
-- **The code page is chosen at the output, not in the receipt.** Layout counts characters and both code pages are one byte per character, so the same `Receipt` can go to two printers with different tables. Only `toEscPos` knows about bytes.
+- **One byte per character, and `?` for the rest.** Thermal printers print bytes from a code page, not Unicode. The package encodes the code page you choose and prints `?` for a character the chosen code page does not have, so a missing character is visible on paper and never shifts the columns.
+- **The code page is chosen at the output, not in the receipt.** Layout counts characters and every code page here is one byte per character, so the same `Receipt` can go to two printers with different tables. Only `toEscPos` knows about bytes.
 - **The printer's table is selected only when asked.** The number of a table differs between printer families, so `toEscPos(codePage:)` sends `ESC t n` only when you pass it, and `charset:` never sends it for you. Without it, only ASCII is certain to print as written.
 - **Codes are the one place where the printer aligns.** Text is placed with spaces, but a QR code or barcode is drawn by the printer and its width in dots is not known here. So a code is wrapped in the printer's alignment command (`ESC a`), which is set back to the left right after it; text never depends on it.
 - **Code content is counted, not escaped.** The commands for QR codes and barcodes carry the length of the content in front of it, so the printer reads exactly that many bytes as content. Barcode content is also checked when it is added: Code 128 takes printable ASCII only, EAN and UPC-A take digits and a correct check digit, Code 39 its own 43 characters, ITF an even number of digits.
@@ -275,12 +289,12 @@ dart pub add receipt_builder
 
 - Sizes are normal and double. Larger multipliers, a size per cell of a table row and scripts with wide characters are not supported yet.
 - No images. The drawer can be opened, but its state (open or closed) is not read. Barcodes are Code 128 (set B or set C, not mixed in one symbol), EAN-13, EAN-8, UPC-A, Code 39 and ITF; UPC-E, Codabar and Code 93 are not there. QR codes are model 2. The package cannot tell whether a code fits on the paper, because the printer decides its size.
-- Windows-1252 and PC858 only. Cyrillic, Greek and other tables are not there yet, and one receipt uses one code page.
+- Code pages are Windows-1252, PC858, PC852 and PC866. Greek, Baltic, Turkish and other tables are not there yet, and one receipt uses one code page, so Cyrillic and accented Latin letters cannot share a receipt.
 - Sending the bytes is up to the app: the package has no Bluetooth, USB or network code, on purpose.
 
 ## Roadmap
 
-- More code pages (Cyrillic, Greek)
+- More code pages (Greek, Baltic)
 - A test run on real hardware, with the models listed here
 
 ## Develop
