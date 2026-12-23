@@ -292,6 +292,28 @@ final class Receipt {
   /// prints, because alignment is done with spaces in both outputs.
   String toText() => toLines().map((line) => '$line\n').join();
 
+  /// The characters of this receipt that [charset] does not have and that
+  /// [toEscPos] would print as `?`, each once, in the order they appear on
+  /// the receipt. Empty when the receipt prints as [toText] shows it.
+  ///
+  /// Check it before a receipt goes to the printer, or in a test over the
+  /// texts a shop prints, so that a missing letter is found on a screen and
+  /// not on paper:
+  ///
+  /// ```dart
+  /// final missing = receipt.missing(ReceiptCharset.pc852);
+  /// if (missing.isNotEmpty) log('prints as ?: ${missing.join(' ')}');
+  /// ```
+  ///
+  /// Covers what is printed as text: [text], [row], [columns] and the
+  /// character of a [rule]. The content of a QR code or barcode is not
+  /// encoded in the code page and is left out.
+  Set<String> missing(ReceiptCharset charset) => {
+    for (final item in _items)
+      if (item is _Lines)
+        for (final line in item.lines) ...charset.missing(line),
+  };
+
   /// The receipt as bytes for a printer that understands ESC/POS.
   ///
   /// Starts by resetting the printer (`ESC @`), so settings left behind by an

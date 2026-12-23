@@ -19,7 +19,7 @@ dart pub publish --dry-run
 
 ## Reporting a problem
 
-Please include:
+[Open an issue](https://github.com/JenjohnsJohn/receipt_builder/issues/new/choose): there is a form for a bug and one for a result from a real printer, and both ask for what is listed here. Please include:
 
 - the calls that built the receipt, and the width;
 - what `toText()` printed and what you expected, or the bytes of `toEscPos()` around the place that is wrong;
