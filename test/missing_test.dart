@@ -12,6 +12,7 @@ void main() {
       expect(ReceiptCharset.pc866.missing('Борщ № 1'), isEmpty);
       expect(ReceiptCharset.pc737.missing('Καφές ελληνικός'), isEmpty);
       expect(ReceiptCharset.pc775.missing('Šaltibarščiai'), isEmpty);
+      expect(ReceiptCharset.pc857.missing('Közlenmiş patlıcan'), isEmpty);
     });
 
     test('is empty for empty text', () {
@@ -26,6 +27,7 @@ void main() {
       expect(ReceiptCharset.pc866.missing('Львів'), {'і'});
       expect(ReceiptCharset.pc737.missing('ΐ ΰ ϊ ϋ'), {'ΐ', 'ΰ'});
       expect(ReceiptCharset.pc852.missing('ș ț ş ţ'), {'ș', 'ț'});
+      expect(ReceiptCharset.pc857.missing('Çay 45 ₺'), {'₺'});
     });
 
     test('lists a character once, in the order of first appearance', () {
