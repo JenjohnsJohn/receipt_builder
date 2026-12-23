@@ -5,6 +5,7 @@
 - `ReceiptCharset.pc857`: Turkish (`ç ğ ı İ ö ş ü` and their capitals) with the Western European letters of PC850 and box-drawing characters. Table 13 on Epson-compatible printers. `€` is not sent: the first version of the code page has none and printers differ on the later one. `₺` is not in the code page.
 - Code that switches over every `ReceiptCharset` value needs a case for the new ones.
 - `Receipt.missing(charset)` and `ReceiptCharset.missing(text)`: the characters a code page does not have and that would print as `?`, each once, in the order they appear. For checking a receipt or a product name before it reaches the printer, and for choosing between the code pages a printer has.
+- `ReceiptBarcode.upcE`: UPC-E from its 6 digits, from 7 with the number system `0` or 8 with the check digit, or from a UPC-A number of 11 or 12 digits that has a short form. A wrong check digit, a UPC-A number without a short form and six digits that are not the short form of their number throw. Text output shows the eight digits; the printer gets the UPC-A number, which it shortens.
 
 ## 0.8.0
 

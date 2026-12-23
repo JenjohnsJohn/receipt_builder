@@ -52,10 +52,12 @@ void main() {
   print(codes.toText());
   print('${codes.toEscPos().length} bytes with a QR code and a barcode\n');
 
-  // Other kinds of barcode. An article number gets its check digit, and a
-  // number of digits only is narrower in Code 128 set C.
+  // Other kinds of barcode. An article number gets its check digit, a UPC-A
+  // number with zeros in the middle has a short form, and a number of
+  // digits only is narrower in Code 128 set C.
   final labels = Receipt(width: 32)
     ..barcode('03600029145', type: ReceiptBarcode.upcA)
+    ..barcode('042100005264', type: ReceiptBarcode.upcE)
     ..barcode('PART-4711', type: ReceiptBarcode.code39)
     ..barcode('00012345678905', type: ReceiptBarcode.itf)
     ..barcode('2026122100004711', type: ReceiptBarcode.code128C);

@@ -50,7 +50,7 @@ body:
     id: notes
     attributes:
       label: What did not work, or was not tried
-      description: For barcodes the kind (EAN-13, UPC-A, Code 39, ITF, Code 128). For the drawer its model and the pulse you used.
+      description: For barcodes the kind (EAN-13, UPC-A, UPC-E, Code 39, ITF, Code 128). For the drawer its model and the pulse you used.
   - type: markdown
     attributes:
       value: A photo of the paper helps. Please cover anything that identifies a shop or a customer.

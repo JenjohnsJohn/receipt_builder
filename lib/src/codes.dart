@@ -48,6 +48,12 @@ enum ReceiptBarcode {
   /// or 12 with the check digit.
   upcA('UPC-A'),
 
+  /// UPC-E, the short form of a UPC-A number for small packages: the 6
+  /// digits printed between the guard bars, 7 with the number system `0` in
+  /// front, or 8 with the check digit as well. A UPC-A number of 11 or 12
+  /// digits is shortened when it has a short form.
+  upcE('UPC-E'),
+
   /// Code 39: digits, capital letters, space and `- . $ / + %`. Wider than
   /// Code 128, but read by older scanners.
   code39('CODE39'),
@@ -137,10 +143,124 @@ int eanCheckDigit(String digits) {
   return (10 - sum % 10) % 10;
 }
 
+/// The eleven digits of the UPC-A number that the six digits of a UPC-E
+/// number stand for, with the number system `0` in front and without the
+/// check digit.
+///
+/// The last digit of [six] says where the zeros were taken out: `0` to `2`
+/// is the third digit of a manufacturer number that ends in two zeros, `3`
+/// and `4` say that the manufacturer number has three or four digits, and
+/// `5` to `9` is the article number itself.
+String upcEToUpcA(String six) {
+  final last = six[5];
+  final (maker, article) = switch (last) {
+    '0' ||
+    '1' ||
+    '2' => ('${six.substring(0, 2)}${last}00', '00${six.substring(2, 5)}'),
+    '3' => ('${six.substring(0, 3)}00', '000${six.substring(3, 5)}'),
+    '4' => ('${six.substring(0, 4)}0', '0000${six[4]}'),
+    _ => (six.substring(0, 5), '0000$last'),
+  };
+  return '0$maker$article';
+}
+
+/// The six digits of the UPC-E number for [eleven], a UPC-A number without
+/// its check digit, or null when it has no short form.
+///
+/// Only numbers of number system `0` with enough zeros in the middle have
+/// one, and each of them has exactly one: the rules are tried from the one
+/// that keeps the most digits of the article number.
+String? upcAToUpcE(String eleven) {
+  if (eleven[0] != '0') return null;
+  final maker = eleven.substring(1, 6);
+  final article = eleven.substring(6);
+  if (maker.endsWith('00') &&
+      maker.codeUnitAt(2) <= 0x32 &&
+      article.startsWith('00')) {
+    return '${maker.substring(0, 2)}${article.substring(2)}${maker[2]}';
+  }
+  if (maker.endsWith('00') && article.startsWith('000')) {
+    return '${maker.substring(0, 3)}${article.substring(3)}3';
+  }
+  if (maker.endsWith('0') && article.startsWith('0000')) {
+    return '${maker.substring(0, 4)}${article[4]}4';
+  }
+  if (article.startsWith('0000') && article.codeUnitAt(4) >= 0x35) {
+    return '$maker${article[4]}';
+  }
+  return null;
+}
+
+/// A UPC-E number as it is printed below the bars: the number system `0`,
+/// the six digits and the check digit, which is the one of the UPC-A number
+/// it stands for.
+///
+/// Throws an [ArgumentError] when [data] is not a UPC-E number or a UPC-A
+/// number with a short form.
+String _upcE(String data) {
+  if (!_digits.hasMatch(data) ||
+      !const {6, 7, 8, 11, 12}.contains(data.length)) {
+    throw ArgumentError.value(
+      data,
+      'data',
+      'UPC-E is 6 digits, 7 with the number system 0 in front or 8 with '
+          'the check digit, or a UPC-A number of 11 or 12 digits',
+    );
+  }
+  if (data.length != 6 && data[0] != '0') {
+    throw ArgumentError.value(
+      data,
+      'data',
+      'UPC-E is for number system 0 only, so the number starts with 0',
+    );
+  }
+  if (data.length > 8) {
+    final eleven = data.substring(0, 11);
+    if (data.length == 12) _checkDigit(data, eleven);
+    final six = upcAToUpcE(eleven);
+    if (six == null) {
+      throw ArgumentError.value(
+        data,
+        'data',
+        'This UPC-A number has no UPC-E form: too few zeros in the middle',
+      );
+    }
+    return '0$six${eanCheckDigit(eleven)}';
+  }
+  final six = data.length == 6 ? data : data.substring(1, 7);
+  final eleven = upcEToUpcA(six);
+  // Some digits can be written with two rules; scanners expect the one
+  // that upcAToUpcE picks, and so does the printer.
+  final shortest = upcAToUpcE(eleven);
+  if (shortest != six) {
+    throw ArgumentError.value(
+      data,
+      'data',
+      'Not a UPC-E number: the same article is written $shortest',
+    );
+  }
+  if (data.length == 8) _checkDigit(data, eleven);
+  return '0$six${eanCheckDigit(eleven)}';
+}
+
+/// Throws an [ArgumentError] when the last digit of [data] is not the check
+/// digit of [body].
+void _checkDigit(String data, String body) {
+  final check = eanCheckDigit(body);
+  if (data.codeUnitAt(data.length - 1) - 0x30 != check) {
+    throw ArgumentError.value(
+      data,
+      'data',
+      'The check digit of ${data.substring(0, data.length - 1)} is $check',
+    );
+  }
+}
+
 final _code39 = RegExp(r'^[0-9A-Z \-.$/+%]+$');
 
 /// The content of a barcode as it is printed: an EAN or UPC-A number always
-/// with its check digit, every other kind as given.
+/// with its check digit, a UPC-E number with the number system and the
+/// check digit, every other kind as given.
 ///
 /// Throws an [ArgumentError] when [data] is not valid for [type].
 String barcodeContent(ReceiptBarcode type, String data) {
@@ -204,6 +324,8 @@ String barcodeContent(ReceiptBarcode type, String data) {
         throw ArgumentError.value(data, 'data', 'Too long for one barcode');
       }
       return data;
+    case ReceiptBarcode.upcE:
+      return _upcE(data);
     case ReceiptBarcode.ean13 || ReceiptBarcode.ean8 || ReceiptBarcode.upcA:
       final full = switch (type) {
         ReceiptBarcode.ean13 => 13,
@@ -257,11 +379,17 @@ List<int> barcodeCommands(
       for (var i = 0; i < content.length; i += 2)
         int.parse(content.substring(i, i + 2)),
     ],
+    // Sent as the UPC-A number it stands for, check digit included, and
+    // shortened again by the printer: the command takes that form, and the
+    // shorter ones are not in every printer's manual.
+    ReceiptBarcode.upcE =>
+      '${upcEToUpcA(content.substring(1, 7))}${content[7]}'.codeUnits,
     // The printer adds the start and stop character of Code 39 and ITF.
     _ => content.codeUnits,
   };
   final system = switch (type) {
     ReceiptBarcode.upcA => 65,
+    ReceiptBarcode.upcE => 66,
     ReceiptBarcode.ean13 => 67,
     ReceiptBarcode.ean8 => 68,
     ReceiptBarcode.code39 => 69,
