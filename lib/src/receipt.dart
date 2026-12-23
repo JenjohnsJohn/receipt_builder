@@ -323,8 +323,8 @@ final class Receipt {
   ///
   /// With [codePage], the printer is told which character table to use
   /// (`ESC t n`). The number depends on the printer; on Epson-compatible
-  /// models PC737 is 14, Windows-1252 is 16, PC866 is 17, PC852 is 18, PC858
-  /// is 19 and PC775 is 33.
+  /// models PC857 is 13, PC737 is 14, Windows-1252 is 16, PC866 is 17, PC852
+  /// is 18, PC858 is 19 and PC775 is 33.
   /// Without it, only ASCII is certain to print as written.
   ///
   /// Throws a [RangeError] when [codePage] is outside 0 to 255.
