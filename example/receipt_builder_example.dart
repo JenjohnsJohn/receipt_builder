@@ -102,4 +102,15 @@ void main() {
   print(greek.toText());
   final pc737 = greek.toEscPos(charset: ReceiptCharset.pc737, codePage: 14);
   print('${pc737.length} bytes as PC737');
+
+  // What would print as "?": asked before the receipt goes to the printer.
+  for (final charset in [ReceiptCharset.windows1252, ReceiptCharset.pc737]) {
+    final missing = greek.missing(charset);
+    print(
+      missing.isEmpty
+          ? '${charset.name}: prints as written'
+          : '${charset.name}: ${missing.length} characters print as "?", '
+                'the first is ${missing.first}',
+    );
+  }
 }
