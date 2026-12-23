@@ -120,6 +120,7 @@ void main() {
       expect(line(ReceiptCharset.pc866), [0x3F, 0x3F]);
       expect(line(ReceiptCharset.pc737), [0x3F, 0xE0]);
       expect(line(ReceiptCharset.pc775), [0xD5, 0x3F]);
+      expect(line(ReceiptCharset.pc857), [0x3F, 0x3F]);
     });
   });
 }

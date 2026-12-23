@@ -2,16 +2,19 @@
 /// 0x80 to 0xFF, as the DOS code pages do.
 final class HighTable {
   /// [high] is the upper half of the code page in its own order: the
-  /// character at position n is the byte 0x80 + n.
+  /// character at position n is the byte 0x80 + n. A position the code page
+  /// leaves empty is written as U+FFFD; no character is encoded as its byte.
   HighTable(String high)
     : assert(high.length == 128, 'a code page has 128 upper characters'),
       _bytes = {
-        for (final (index, unit) in high.codeUnits.indexed) unit: 0x80 + index,
+        for (final (index, unit) in high.codeUnits.indexed)
+          if (unit != _empty) unit: 0x80 + index,
       };
 
   final Map<int, int> _bytes;
 
   static const _questionMark = 0x3F;
+  static const _empty = 0xFFFD;
 
   /// The bytes of [text], one per character.
   ///

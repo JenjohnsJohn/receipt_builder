@@ -2,6 +2,7 @@ import 'cp1252.dart';
 import 'pc737.dart';
 import 'pc775.dart';
 import 'pc852.dart';
+import 'pc857.dart';
 import 'pc858.dart';
 import 'pc866.dart';
 
@@ -54,7 +55,16 @@ enum ReceiptCharset {
   ///
   /// It has the Polish letters and `ß` as well, but no euro sign: `€` is
   /// printed as `?`, so write the currency as `EUR`.
-  pc775;
+  pc775,
+
+  /// PC857: Turkish (`ç ğ ı İ ö ş ü` and their capitals) with the Western
+  /// European letters of PC850 and box-drawing characters. Table 13 on
+  /// Epson-compatible printers.
+  ///
+  /// It has `ä ö ü ß` as well. `€` is printed as `?`: the first version of
+  /// the code page has no euro sign and printers differ on the later one, so
+  /// write the currency as `EUR` or `TL`. `₺` is not in the code page either.
+  pc857;
 
   /// The bytes of [text] in this code page, one per character.
   ///
@@ -67,6 +77,7 @@ enum ReceiptCharset {
     pc866 => encodePc866(text),
     pc737 => encodePc737(text),
     pc775 => encodePc775(text),
+    pc857 => encodePc857(text),
   };
 
   /// The characters of [text] that this code page does not have and that
