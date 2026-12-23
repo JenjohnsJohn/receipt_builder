@@ -141,10 +141,12 @@ final bytes = receipt.toEscPos(
 | `pc858` | Western European letters, `€`, box-drawing characters (`─ │ ┌ ═ █`) | 19 |
 | `pc852` | Central European Latin letters (`ą ć ę ł ń ś ź ż`, `č ď ě ň ř š ť ů ž`, `ő ű`, `đ`), `ä ö ü ß`, box-drawing characters; no `€` | 18 |
 | `pc866` | Cyrillic for Russian and Bulgarian, `Ё Є Ї Ў`, `№`, box-drawing characters; no `€`, no accented Latin letters | 17 |
+| `pc737` | Greek with the accented vowels (`ά έ ή ί ό ύ ώ`), `ϊ ϋ`, `ς`, box-drawing characters; no `€`, no accented Latin letters | 14 |
+| `pc775` | Lithuanian, Latvian and Estonian letters (`ą č ę ė į š ų ū ž`, `ā ē ģ ī ķ ļ ņ`, `õ ä ö ü`), Polish letters, `ß`, box-drawing characters; no `€` | 33 (listed as WPC775) |
 
 `charset` says how the text becomes bytes and `codePage` tells the printer which table to print them with. The two belong together: the bytes of one code page printed with the table of another give wrong letters, with every column still in place. The table numbers are the printer's, so check them in its manual or on its self-test page.
 
-With the three PC code pages a rule can be a solid line: `receipt.rule('─')`.
+With the PC code pages a rule can be a solid line: `receipt.rule('─')`.
 
 ```dart
 final receipt = Receipt(width: 32)
@@ -156,7 +158,7 @@ final receipt = Receipt(width: 32)
 final bytes = receipt.toEscPos(charset: ReceiptCharset.pc852, codePage: 18);
 ```
 
-What a code page does not have is printed as `?`, and that is worth a look before a shop goes live: PC852 and PC866 have no euro sign, so write `EUR`. PC852 has the Romanian `ş` and `ţ` with a cedilla, not `ș` and `ț` with a comma below. PC866 has `є ї ў` but not the `і` of Ukrainian and Belarusian or the Ukrainian `ґ`.
+What a code page does not have is printed as `?`, and that is worth a look before a shop goes live: only Windows-1252 and PC858 have the euro sign, so write `EUR` with the others. PC852 has the Romanian `ş` and `ţ` with a cedilla, not `ș` and `ț` with a comma below. PC866 has `є ї ў` but not the `і` of Ukrainian and Belarusian or the Ukrainian `ґ`. PC737 has `ϊ` and `ϋ` but not `ΐ` and `ΰ`, the two letters that carry an accent as well.
 
 ## QR codes and barcodes
 
@@ -289,12 +291,12 @@ dart pub add receipt_builder
 
 - Sizes are normal and double. Larger multipliers, a size per cell of a table row and scripts with wide characters are not supported yet.
 - No images. The drawer can be opened, but its state (open or closed) is not read. Barcodes are Code 128 (set B or set C, not mixed in one symbol), EAN-13, EAN-8, UPC-A, Code 39 and ITF; UPC-E, Codabar and Code 93 are not there. QR codes are model 2. The package cannot tell whether a code fits on the paper, because the printer decides its size.
-- Code pages are Windows-1252, PC858, PC852 and PC866. Greek, Baltic, Turkish and other tables are not there yet, and one receipt uses one code page, so Cyrillic and accented Latin letters cannot share a receipt.
+- Code pages are Windows-1252, PC858, PC852, PC866, PC737 and PC775. Turkish, Hebrew, Arabic and other tables are not there yet, and one receipt uses one code page, so Greek or Cyrillic and accented Latin letters cannot share a receipt.
 - Sending the bytes is up to the app: the package has no Bluetooth, USB or network code, on purpose.
 
 ## Roadmap
 
-- More code pages (Greek, Baltic)
+- More code pages (Turkish)
 - A test run on real hardware, with the models listed here
 
 ## Develop
