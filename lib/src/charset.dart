@@ -68,4 +68,31 @@ enum ReceiptCharset {
     pc737 => encodePc737(text),
     pc775 => encodePc775(text),
   };
+
+  /// The characters of [text] that this code page does not have and that
+  /// [encode] therefore turns into `?`, each once, in the order they first
+  /// appear. Empty when all of [text] prints as written.
+  ///
+  /// Use it to check a product name when it is typed in, or to pick between
+  /// the code pages a printer has:
+  ///
+  /// ```dart
+  /// ReceiptCharset.pc852.missing('Żurek 18,00 €'); // {€}
+  /// ```
+  ///
+  /// A character is a Unicode code point here, as it is for [encode]: a
+  /// letter written as a base letter and a combining accent is two, and the
+  /// accent is the one listed. Control characters are listed as well, since
+  /// they are encoded as `?` too.
+  Set<String> missing(String text) {
+    const questionMark = 0x3F;
+    final checked = <int>{questionMark};
+    final missing = <String>{};
+    for (final rune in text.runes) {
+      if (!checked.add(rune)) continue;
+      final character = String.fromCharCode(rune);
+      if (encode(character).single == questionMark) missing.add(character);
+    }
+    return missing;
+  }
 }
