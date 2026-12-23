@@ -1,4 +1,6 @@
 import 'cp1252.dart';
+import 'pc737.dart';
+import 'pc775.dart';
 import 'pc852.dart';
 import 'pc858.dart';
 import 'pc866.dart';
@@ -34,7 +36,25 @@ enum ReceiptCharset {
   /// The Ukrainian and Belarusian `і` and the Ukrainian `ґ` are not in the
   /// code page and are printed as `?`. It has no euro sign and no accented
   /// Latin letters.
-  pc866;
+  pc866,
+
+  /// PC737: Greek, capital and small letters, with the accented vowels
+  /// (`ά έ ή ί ό ύ ώ`), `ϊ ϋ Ϊ Ϋ`, the final sigma `ς` and box-drawing
+  /// characters. Table 14 on Epson-compatible printers.
+  ///
+  /// `ΐ` and `ΰ`, the two letters with both marks, are not in the code page
+  /// and are printed as `?`. It has no euro sign and no accented Latin
+  /// letters.
+  pc737,
+
+  /// PC775: the letters of Lithuanian, Latvian and Estonian
+  /// (`ą č ę ė į š ų ū ž`, `ā ē ģ ī ķ ļ ņ`, `õ ä ö ü`) and box-drawing
+  /// characters. Table 33 on Epson-compatible printers, which list it as
+  /// WPC775.
+  ///
+  /// It has the Polish letters and `ß` as well, but no euro sign: `€` is
+  /// printed as `?`, so write the currency as `EUR`.
+  pc775;
 
   /// The bytes of [text] in this code page, one per character.
   ///
@@ -45,5 +65,7 @@ enum ReceiptCharset {
     pc858 => encodePc858(text),
     pc852 => encodePc852(text),
     pc866 => encodePc866(text),
+    pc737 => encodePc737(text),
+    pc775 => encodePc775(text),
   };
 }

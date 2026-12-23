@@ -1,3 +1,9 @@
+## 0.9.0
+
+- `ReceiptCharset.pc737`: Greek, capital and small letters with the accented vowels, `ϊ ϋ Ϊ Ϋ`, the final sigma and box-drawing characters. Table 14 on Epson-compatible printers. `ΐ` and `ΰ` are not in the code page, and it has no euro sign.
+- `ReceiptCharset.pc775`: the letters of Lithuanian, Latvian and Estonian, with the Polish letters, `ß` and box-drawing characters. Table 33 on Epson-compatible printers, which list it as WPC775. It has no euro sign.
+- Code that switches over every `ReceiptCharset` value needs a case for the new ones.
+
 ## 0.8.0
 
 - `ReceiptCharset.pc852`: the Latin letters of Central Europe (Polish, Czech, Slovak, Hungarian, Croatian, Slovenian) with box-drawing characters. Table 18 on Epson-compatible printers. It has no euro sign.

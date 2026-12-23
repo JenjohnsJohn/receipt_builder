@@ -91,4 +91,15 @@ void main() {
   print(polish.toText());
   final pc852 = polish.toEscPos(charset: ReceiptCharset.pc852, codePage: 18);
   print('${pc852.length} bytes as PC852');
+
+  // Greek needs PC737 and Lithuanian, Latvian or Estonian PC775. Neither has
+  // a euro sign either.
+  final greek = Receipt(width: 32)
+    ..row('Καφές ελληνικός', '2,50')
+    ..row('Γλυκό του κουταλιού', '3,00')
+    ..rule('─')
+    ..row('ΣΥΝΟΛΟ EUR', '5,50', bold: true);
+  print(greek.toText());
+  final pc737 = greek.toEscPos(charset: ReceiptCharset.pc737, codePage: 14);
+  print('${pc737.length} bytes as PC737');
 }
