@@ -160,6 +160,32 @@ final bytes = receipt.toEscPos(charset: ReceiptCharset.pc852, codePage: 18);
 
 What a code page does not have is printed as `?`, and that is worth a look before a shop goes live: only Windows-1252 and PC858 have the euro sign, so write `EUR` with the others. PC852 has the Romanian `ş` and `ţ` with a cedilla, not `ș` and `ț` with a comma below. PC866 has `є ї ў` but not the `і` of Ukrainian and Belarusian or the Ukrainian `ґ`. PC737 has `ϊ` and `ϋ` but not `ΐ` and `ΰ`, the two letters that carry an accent as well.
 
+### Finding what will print as `?`
+
+`missing` says which characters a code page does not have, so a missing letter is found on a screen and not on paper:
+
+```dart
+final receipt = Receipt(width: 32)
+  ..row('Żurek', '18,00')
+  ..row('RAZEM', '18,00 €', bold: true);
+
+receipt.missing(ReceiptCharset.pc852);       // {€}
+receipt.missing(ReceiptCharset.windows1252); // {Ż}
+
+// The same for one piece of text, for example a product name as it is typed in.
+ReceiptCharset.pc852.missing('Pączek z różą'); // {}
+```
+
+Each character is listed once, in the order it appears. `Receipt.missing` covers everything that is printed as text, the character of a rule included; the content of a QR code or barcode does not go through the code page and is left out. To choose between the tables a printer has, take the first one with nothing missing:
+
+```dart
+final charset = [ReceiptCharset.pc858, ReceiptCharset.pc852]
+    .firstWhere((charset) => receipt.missing(charset).isEmpty,
+        orElse: () => ReceiptCharset.pc858);
+```
+
+A check like this belongs in a test over the texts a shop prints (its header, its footer, the names in its catalogue) as much as in the app.
+
 ## QR codes and barcodes
 
 The printer draws these itself, so the package sends the content and a few settings, not an image.
@@ -279,7 +305,7 @@ dart pub add receipt_builder
 - **A table is rows that use the same widths.** There is no table object that has to see all rows before it can print the first: `columns` lays out one row, and rows line up because the caller passes the same widths each time. A fixed width is kept as given; a text that is longer wraps, it is never cut. That costs a line of paper but never a digit of a price.
 - **Wide text is laid out, not just switched on.** Sending the double-width command alone would let the printer wrap a line wherever it runs out of paper. The package halves the column count first, so a wide line wraps between words and a wide row still ends at the right edge. A value that no longer fits throws when it is added. The size is set per item and reset after it (`GS ! 0`), like bold.
 - **Text cannot carry printer commands.** Article names and notes are typed by people. Control characters are replaced with spaces during layout and again with `?` when encoding, so a name containing an escape character cannot reset the printer or cut the paper. There is a test for it.
-- **One byte per character, and `?` for the rest.** Thermal printers print bytes from a code page, not Unicode. The package encodes the code page you choose and prints `?` for a character the chosen code page does not have, so a missing character is visible on paper and never shifts the columns.
+- **One byte per character, and `?` for the rest.** Thermal printers print bytes from a code page, not Unicode. The package encodes the code page you choose and prints `?` for a character the chosen code page does not have, so a missing character is visible on paper and never shifts the columns. `missing` names those characters beforehand; it reports and never swaps a letter for a similar one, because whether `Ż` may print as `Z` is the shop's call.
 - **The code page is chosen at the output, not in the receipt.** Layout counts characters and every code page here is one byte per character, so the same `Receipt` can go to two printers with different tables. Only `toEscPos` knows about bytes.
 - **The printer's table is selected only when asked.** The number of a table differs between printer families, so `toEscPos(codePage:)` sends `ESC t n` only when you pass it, and `charset:` never sends it for you. Without it, only ASCII is certain to print as written.
 - **Codes are the one place where the printer aligns.** Text is placed with spaces, but a QR code or barcode is drawn by the printer and its width in dots is not known here. So a code is wrapped in the printer's alignment command (`ESC a`), which is set back to the left right after it; text never depends on it.
