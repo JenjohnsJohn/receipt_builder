@@ -3,6 +3,19 @@ import 'dart:convert';
 import 'package:receipt_builder/receipt_builder.dart';
 import 'package:test/test.dart';
 
+/// The check digit of an EAN or UPC number, worked out here a second time
+/// so the tests do not lean on the code they test.
+String eanCheckDigitOf(String number) {
+  final body = number.substring(0, number.length - 1).split('').reversed;
+  var sum = 0;
+  var weight = 3;
+  for (final digit in body) {
+    sum += int.parse(digit) * weight;
+    weight = 4 - weight;
+  }
+  return '${(10 - sum % 10) % 10}';
+}
+
 /// The bytes after the reset every job starts with.
 List<int> body(Receipt receipt) => receipt.toEscPos().sublist(2);
 
@@ -286,6 +299,205 @@ void main() {
       expect(receipt.toLines().last, '[UPC-A: 012345678905]');
     });
 
+    test('UPC-E is sent as the UPC-A number it stands for', () {
+      final receipt = Receipt()
+        ..barcode(
+          '123456',
+          type: ReceiptBarcode.upcE,
+          align: ReceiptAlign.left,
+        );
+      expect(body(receipt), [
+        0x1D, 0x68, 80, // height
+        0x1D, 0x77, 2, // module width
+        0x1D, 0x48, 2, // text below
+        // 123456 ends in 6: maker 12345, article 00006. Check digit:
+        // 3 * (0+2+4+0+0+6) + (1+3+5+0+0) = 45, so 5.
+        0x1D, 0x6B, 66, 12, ...'012345000065'.codeUnits, //
+      ]);
+      expect(receipt.toLines(), ['[UPC-E: 01234565]']);
+    });
+
+    test('UPC-E takes 6, 7 or 8 digits and the UPC-A number', () {
+      for (final data in [
+        '425261',
+        '0425261',
+        '04252614',
+        '04210000526',
+        '042100005264',
+      ]) {
+        final receipt = Receipt()
+          ..barcode(data, type: ReceiptBarcode.upcE, align: ReceiptAlign.left);
+        expect(receipt.toLines(), ['[UPC-E: 04252614]'], reason: data);
+        expect(body(receipt).sublist(9), [
+          0x1D, 0x6B, 66, 12, ...'042100005264'.codeUnits, //
+        ], reason: data);
+      }
+    });
+
+    test('UPC-E puts the zeros back where the last digit says', () {
+      // Short number -> the UPC-A number with its check digit.
+      const numbers = {
+        '123450': '012000003455',
+        '123451': '012100003454',
+        '123452': '012200003453',
+        '123453': '012300000451',
+        '123454': '012340000053',
+        '123455': '012345000058',
+        '123459': '012345000096',
+        '000000': '000000000000',
+        '999999': '099999000092',
+      };
+      numbers.forEach((six, upcA) {
+        expect(eanCheckDigitOf(upcA), upcA[11], reason: upcA);
+        final receipt = Receipt()
+          ..barcode(six, type: ReceiptBarcode.upcE, align: ReceiptAlign.left);
+        expect(body(receipt).sublist(13), upcA.codeUnits, reason: six);
+        expect(receipt.toLines(), ['[UPC-E: 0$six${upcA[11]}]'], reason: six);
+        // And back: the UPC-A number gives the same short number.
+        final back = Receipt()
+          ..barcode(upcA, type: ReceiptBarcode.upcE, align: ReceiptAlign.left);
+        expect(back.toLines(), receipt.toLines(), reason: upcA);
+        expect(body(back), body(receipt), reason: upcA);
+      });
+    });
+
+    test('UPC-E checks a check digit that is given', () {
+      final receipt = Receipt();
+      for (final data in ['01234566', '04252610', '012345000066']) {
+        expect(
+          () => receipt.barcode(data, type: ReceiptBarcode.upcE),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              contains('check digit'),
+            ),
+          ),
+          reason: data,
+        );
+      }
+      expect(receipt.toLines(), isEmpty);
+    });
+
+    test('UPC-E is for number system 0', () {
+      final receipt = Receipt();
+      for (final data in [
+        '1425261',
+        '14252614',
+        '14210000526',
+        '942100005264',
+      ]) {
+        expect(
+          () => receipt.barcode(data, type: ReceiptBarcode.upcE),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              contains('number system 0'),
+            ),
+          ),
+          reason: data,
+        );
+      }
+    });
+
+    test('UPC-E refuses a UPC-A number without a short form', () {
+      final receipt = Receipt();
+      for (final data in [
+        '036000291452', // no zeros in the middle
+        '01234500000', // article 00000: the last digit would have to be 0
+        '01234500004', // article 00004 needs a maker that ends in 0
+        '01230000100', // maker 12300 leaves room for two digits only
+        '01200010000', // maker 12000 leaves room for three digits only
+      ]) {
+        expect(
+          () => receipt.barcode(data, type: ReceiptBarcode.upcE),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              contains('no UPC-E form'),
+            ),
+          ),
+          reason: data,
+        );
+      }
+    });
+
+    test('UPC-E refuses six digits that are not the short form', () {
+      // Each stands for a number that a shorter rule writes differently:
+      // 120003 is maker 12000, article 00000 - and that is 120000.
+      const others = {
+        '120003': '120000',
+        '121003': '120001',
+        '123004': '123003',
+        '120004': '120000',
+        '123405': '123454',
+        '100009': '100090',
+      };
+      final receipt = Receipt();
+      others.forEach((given, written) {
+        expect(
+          () => receipt.barcode(given, type: ReceiptBarcode.upcE),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              contains('is written $written'),
+            ),
+          ),
+          reason: given,
+        );
+        receipt.barcode(written, type: ReceiptBarcode.upcE);
+      });
+    });
+
+    test('UPC-E is digits of one of five lengths', () {
+      final receipt = Receipt();
+      for (final data in [
+        '',
+        '12345',
+        '012345678',
+        '0123456789',
+        '0421000052640',
+        '12345A',
+        '1234 6',
+        '１２３４５６',
+      ]) {
+        expect(
+          () => receipt.barcode(data, type: ReceiptBarcode.upcE),
+          throwsArgumentError,
+          reason: data,
+        );
+      }
+      expect(receipt.toLines(), isEmpty);
+    });
+
+    test('a short number is taken or the error names the right one', () {
+      // Every seventh of the million short numbers: it is either the short
+      // form of what it stands for, or the error says how to write it.
+      var valid = 0;
+      for (var n = 0; n < 1000000; n += 7) {
+        final six = n.toString().padLeft(6, '0');
+        try {
+          final lines = (Receipt()..barcode(six, type: ReceiptBarcode.upcE))
+              .toLines();
+          expect(
+            lines.single.trim(),
+            matches(RegExp('^\\[UPC-E: 0$six\\d]\$')),
+          );
+          valid++;
+        } on ArgumentError catch (e) {
+          expect(e.message, contains('is written'), reason: six);
+        }
+      }
+      // By last digit: 0 to 2 are always the short form (30 %), 3 only
+      // with a third digit above 2 (7 %), 4 only with a fourth digit that
+      // is not 0 (9 %), 5 to 9 only with a fifth digit that is not 0
+      // (5 * 9 %). Together 91 %.
+      expect(valid / (1000000 / 7), closeTo(0.91, 0.001));
+    });
+
     test('UPC-A is 11 or 12 digits', () {
       final receipt = Receipt();
       for (final data in [
@@ -479,6 +691,7 @@ void main() {
         ReceiptBarcode.ean13: '4006381333931',
         ReceiptBarcode.ean8: '73513537',
         ReceiptBarcode.upcA: '036000291452',
+        ReceiptBarcode.upcE: '01234565',
         ReceiptBarcode.code39: 'A-47',
         ReceiptBarcode.itf: '4711',
       };
@@ -488,6 +701,7 @@ void main() {
         ReceiptBarcode.ean13: 67,
         ReceiptBarcode.ean8: 68,
         ReceiptBarcode.upcA: 65,
+        ReceiptBarcode.upcE: 66,
         ReceiptBarcode.code39: 69,
         ReceiptBarcode.itf: 70,
       };
