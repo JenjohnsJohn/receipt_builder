@@ -8,11 +8,27 @@ import 'layout.dart';
 sealed class _Item {}
 
 final class _Lines extends _Item {
-  _Lines(this.lines, {required this.bold, this.size = ReceiptSize.normal});
+  _Lines(
+    this.lines, {
+    required this.bold,
+    this.size = ReceiptSize.normal,
+    this.underline = false,
+    this.inverted = false,
+  }) {
+    if (underline && inverted) {
+      throw ArgumentError.value(
+        underline,
+        'underline',
+        'A printer does not underline inverted text; choose one of the two',
+      );
+    }
+  }
 
   final List<String> lines;
   final bool bold;
   final ReceiptSize size;
+  final bool underline;
+  final bool inverted;
 }
 
 /// A QR code, PDF417 symbol or barcode: drawn by the printer, a bracketed
@@ -83,17 +99,37 @@ final class Receipt {
   ///
   /// A line break in [text] starts a new line. With a wide [size] the text
   /// wraps at half the width, because every character takes two columns.
+  ///
+  /// [underline] draws a line under every line of the text, from its first
+  /// to its last character: the spaces that move a centred or right-aligned
+  /// line into place stay clear. [inverted] prints white on black, and the
+  /// black goes across the paper on every line, also where the line has no
+  /// text, so that a heading becomes a bar. Text output shows neither, as
+  /// with [bold].
+  ///
+  /// Throws an [ArgumentError] when [underline] and [inverted] are both
+  /// set: a printer does not underline inverted text.
   void text(
     String text, {
     ReceiptAlign align = ReceiptAlign.left,
     bool bold = false,
     ReceiptSize size = ReceiptSize.normal,
+    bool underline = false,
+    bool inverted = false,
   }) {
     final columns = size.columnsOn(width);
     final lines = [
       for (final line in wrap(text, columns)) alignLine(line, columns, align),
     ];
-    _items.add(_Lines(lines, bold: bold, size: size));
+    _items.add(
+      _Lines(
+        lines,
+        bold: bold,
+        size: size,
+        underline: underline,
+        inverted: inverted,
+      ),
+    );
   }
 
   /// Adds a row with [left] at the left edge and [right] at the right edge,
@@ -101,16 +137,32 @@ final class Receipt {
   ///
   /// [right] stays on the first line in one piece; [left] wraps beside and
   /// below it without running under it. With a wide [size] the row has half
-  /// the columns, for example for the total. Throws an [ArgumentError] when
-  /// [right] leaves no column for [left].
+  /// the columns, for example for the total.
+  ///
+  /// [underline] and [inverted] work as for [text]. The line under a row
+  /// runs from the start of [left] to the end of [right], through the gap
+  /// between them.
+  ///
+  /// Throws an [ArgumentError] when [right] leaves no column for [left], or
+  /// when [underline] and [inverted] are both set.
   void row(
     String left,
     String right, {
     bool bold = false,
     ReceiptSize size = ReceiptSize.normal,
+    bool underline = false,
+    bool inverted = false,
   }) {
     final lines = layoutRow(left, right, size.columnsOn(width));
-    _items.add(_Lines(lines, bold: bold, size: size));
+    _items.add(
+      _Lines(
+        lines,
+        bold: bold,
+        size: size,
+        underline: underline,
+        inverted: inverted,
+      ),
+    );
   }
 
   /// Adds a table row with one cell per entry of [columns], [gap] spaces
@@ -133,16 +185,31 @@ final class Receipt {
   /// takes eight columns of the paper. So a wide row does not line up with
   /// normal rows that use the same widths.
   ///
+  /// [underline] and [inverted] work as for [text] and are for the heading
+  /// of a table: the line runs under each line of the row from its first to
+  /// its last character, through the gaps between the cells.
+  ///
   /// Throws an [ArgumentError] when [columns] is empty, a width is below
-  /// one, [gap] is negative, or the columns do not fit on the paper.
+  /// one, [gap] is negative, the columns do not fit on the paper, or
+  /// [underline] and [inverted] are both set.
   void columns(
     List<ReceiptColumn> columns, {
     int gap = 1,
     bool bold = false,
     ReceiptSize size = ReceiptSize.normal,
+    bool underline = false,
+    bool inverted = false,
   }) {
     final lines = layoutColumns(columns, size.columnsOn(width), gap: gap);
-    _items.add(_Lines(lines, bold: bold, size: size));
+    _items.add(
+      _Lines(
+        lines,
+        bold: bold,
+        size: size,
+        underline: underline,
+        inverted: inverted,
+      ),
+    );
   }
 
   /// Adds a line across the paper made of [character].
@@ -417,17 +484,42 @@ final class Receipt {
     }
     for (final item in _items) {
       switch (item) {
-        case _Lines(:final lines, :final bold, :final size):
+        case _Lines(
+          :final lines,
+          :final bold,
+          :final size,
+          :final underline,
+          :final inverted,
+        ):
           // GS ! n: the high half of n is the width, the low half the
           // height, each as the multiplier minus one.
           final scale = (size.isWide ? 0x10 : 0) | (size.isTall ? 0x01 : 0);
+          final columns = size.columnsOn(width);
           if (bold) bytes.add([esc, 0x45, 1]);
           if (scale != 0) bytes.add([gs, 0x21, scale]);
+          // GS B 1: white on black. Only printed characters get the black
+          // background, so every line is filled up with spaces to the edge.
+          if (inverted) bytes.add([gs, 0x42, 1]);
           for (final line in lines) {
-            bytes
-              ..add(charset.encode(line))
-              ..addByte(lineFeed);
+            if (inverted) {
+              bytes.add(charset.encode(line.padRight(columns)));
+            } else if (underline && line.trim().isNotEmpty) {
+              // ESC - 1: a line one dot thick, switched on after the spaces
+              // that place the text, because a space is underlined too.
+              final text = line.trimLeft();
+              bytes
+                ..add(
+                  charset.encode(line.substring(0, line.length - text.length)),
+                )
+                ..add([esc, 0x2D, 1])
+                ..add(charset.encode(text))
+                ..add([esc, 0x2D, 0]);
+            } else {
+              bytes.add(charset.encode(line));
+            }
+            bytes.addByte(lineFeed);
           }
+          if (inverted) bytes.add([gs, 0x42, 0]);
           if (scale != 0) bytes.add([gs, 0x21, 0]);
           if (bold) bytes.add([esc, 0x45, 0]);
         case _Code(:final commands, :final align):
