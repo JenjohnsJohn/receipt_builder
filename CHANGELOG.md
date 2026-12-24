@@ -5,6 +5,7 @@
 - Code that switches over every `ReceiptBarcode` value needs a case for the new ones.
 - `Receipt.pdf417`: a PDF417 symbol drawn by the printer (`GS ( k`), with `columns`, `rows`, `moduleWidth`, `rowHeight`, `truncated` and a `correction` level from 0 to 8. Without a level it follows the size of the content, 2 to 5, as the standard recommends. Content is sent as UTF-8 and limited to what a symbol holds in byte mode, 1108 bytes at level 0. Text output shows `[PDF417: ...]`.
 - `underline:` and `inverted:` on `text`, `row` and `columns`. The line under a text runs from its first to its last character on every line, so the spaces that centre it stay clear. Inverted text is white on black, and every line is filled with spaces up to the edge of the paper, so a heading becomes a bar. Both together throw, because a printer does not underline inverted text. Text output is unchanged by either.
+- `Receipt.image` and `ReceiptImage`: a picture in black and white, for example a logo, sent as a raster bit image (`GS v 0`). An image is made from rows of characters (`fromRows`), from grey values (`fromLuminance`) or from the RGBA bytes of a decoded picture (`fromRgba`), with a threshold between black and white. `size:` lets the printer double the dots. With `paperDots:` the image is centred or moved to the right by white dots in front of every row, and an image wider than the paper throws. Text output shows `[Image: 96 x 40 dots]`.
 
 ## 0.9.0
 
