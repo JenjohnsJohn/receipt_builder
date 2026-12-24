@@ -44,6 +44,7 @@ body:
         - label: The rule and the paper cut
         - label: Characters beyond ASCII (umlauts, the euro sign)
         - label: The QR code scans
+        - label: The PDF417 symbol scans
         - label: The barcodes scan
         - label: openDrawer() opened the drawer
   - type: textarea
