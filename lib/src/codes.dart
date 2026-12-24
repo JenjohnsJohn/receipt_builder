@@ -60,7 +60,18 @@ enum ReceiptBarcode {
 
   /// ITF (Interleaved 2 of 5): an even number of digits, common on shipping
   /// cartons.
-  itf('ITF');
+  itf('ITF'),
+
+  /// Codabar (NW-7): digits and `- $ : / . +` between a start and a stop
+  /// character, each one of `A` to `D`. Still used by libraries, blood banks
+  /// and parcel services. Content without the two letters gets `A` at both
+  /// ends.
+  codabar('CODABAR'),
+
+  /// Code 93: the ASCII characters from space to `~`. Narrower than
+  /// [code39] for the same content, and the printer adds its two check
+  /// characters.
+  code93('CODE93');
 
   const ReceiptBarcode(this.label);
 
@@ -257,10 +268,40 @@ void _checkDigit(String data, String body) {
 }
 
 final _code39 = RegExp(r'^[0-9A-Z \-.$/+%]+$');
+final _codabarData = RegExp(r'^[0-9\-$:/.+]+$');
+final _codabarFramed = RegExp(r'^[A-D][0-9\-$:/.+]+[A-D]$');
+
+/// A Codabar number with its start and stop character.
+///
+/// The printer does not add the two, so they are part of what is sent:
+/// [data] is kept when it has both, and gets `A` at both ends when it has
+/// neither.
+///
+/// Throws an [ArgumentError] for anything else.
+String _codabar(String data) {
+  final String content;
+  if (_codabarData.hasMatch(data)) {
+    content = 'A${data}A';
+  } else if (_codabarFramed.hasMatch(data)) {
+    content = data;
+  } else {
+    throw ArgumentError.value(
+      data,
+      'data',
+      'Codabar has digits and - \$ : / . + only, alone or between a start '
+          'and a stop character, each one of A to D',
+    );
+  }
+  if (content.length > 255) {
+    throw ArgumentError.value(data, 'data', 'Too long for one barcode');
+  }
+  return content;
+}
 
 /// The content of a barcode as it is printed: an EAN or UPC-A number always
 /// with its check digit, a UPC-E number with the number system and the
-/// check digit, every other kind as given.
+/// check digit, a Codabar number with its start and stop character, every
+/// other kind as given.
 ///
 /// Throws an [ArgumentError] when [data] is not valid for [type].
 String barcodeContent(ReceiptBarcode type, String data) {
@@ -324,6 +365,23 @@ String barcodeContent(ReceiptBarcode type, String data) {
         throw ArgumentError.value(data, 'data', 'Too long for one barcode');
       }
       return data;
+    case ReceiptBarcode.codabar:
+      return _codabar(data);
+    case ReceiptBarcode.code93:
+      if (data.isEmpty) {
+        throw ArgumentError.value(data, 'data', 'Must not be empty');
+      }
+      if (data.codeUnits.any((unit) => unit < 0x20 || unit > 0x7E)) {
+        throw ArgumentError.value(
+          data,
+          'data',
+          'Code 93 takes the ASCII characters from space to ~ only',
+        );
+      }
+      if (data.length > 255) {
+        throw ArgumentError.value(data, 'data', 'Too long for one barcode');
+      }
+      return data;
     case ReceiptBarcode.upcE:
       return _upcE(data);
     case ReceiptBarcode.ean13 || ReceiptBarcode.ean8 || ReceiptBarcode.upcA:
@@ -384,7 +442,9 @@ List<int> barcodeCommands(
     // shorter ones are not in every printer's manual.
     ReceiptBarcode.upcE =>
       '${upcEToUpcA(content.substring(1, 7))}${content[7]}'.codeUnits,
-    // The printer adds the start and stop character of Code 39 and ITF.
+    // The printer adds the start and stop character of Code 39, ITF and
+    // Code 93, and the check characters of Code 93. A Codabar number has
+    // its start and stop character in the content.
     _ => content.codeUnits,
   };
   final system = switch (type) {
@@ -394,6 +454,8 @@ List<int> barcodeCommands(
     ReceiptBarcode.ean8 => 68,
     ReceiptBarcode.code39 => 69,
     ReceiptBarcode.itf => 70,
+    ReceiptBarcode.codabar => 71,
+    ReceiptBarcode.code93 => 72,
     ReceiptBarcode.code128 || ReceiptBarcode.code128C => 73,
   };
   return [
