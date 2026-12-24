@@ -215,7 +215,7 @@ A check like this belongs in a test over the texts a shop prints (its header, it
 
 ## QR codes and barcodes
 
-The printer draws these itself, so the package sends the content and a few settings, not an image.
+The printer draws these itself, so the package sends the content and a few settings, not a picture of the code.
 
 ```dart
 final receipt = Receipt(width: 32)
@@ -307,6 +307,52 @@ final labels = Receipt(width: 32)
 - Codes are centred unless you pass `align:`.
 - A symbol wider than the paper is not printed by the printer. On 58 mm paper keep QR and PDF417 content short or lower `moduleSize` / `moduleWidth`; a long Code 128 needs 80 mm paper.
 
+## Images
+
+A logo or a small mark is a `ReceiptImage`: a grid of dots that are black or white, because a thermal printer has no grey. `image` adds it to the receipt.
+
+```dart
+final cup = ReceiptImage.fromRows([
+  '....#...#...#...',
+  '...#...#...#....',
+  '....#...#...#...',
+  '................',
+  '.############...',
+  '.############.#.',
+  '.############..#',
+  '.############..#',
+  '.############.#.',
+  '..##########....',
+  '...########.....',
+  '################',
+]);
+
+final receipt = Receipt(width: 32)
+  ..image(cup, align: ReceiptAlign.center, size: ReceiptSize.large, paperDots: 384)
+  ..text('CORNER CAFE', align: ReceiptAlign.center, bold: true);
+```
+
+```
+     [Image: 32 x 24 dots]
+          CORNER CAFE
+```
+
+Text output has a line with the size on paper where the paper has the picture.
+
+| Constructor | Takes |
+| --- | --- |
+| `ReceiptImage.fromRows(rows)` | One string per row of dots: a space or `.` is white, any other character black. For a mark kept in the source code, and for tests. |
+| `ReceiptImage.fromLuminance(pixels, width:, threshold:)` | Grey values from 0 (black) to 255 (white), row by row. A dot is black below `threshold` (default 128). |
+| `ReceiptImage.fromRgba(bytes, width:, threshold:)` | Red, green, blue and alpha for every dot, as a picture library hands out a decoded PNG. Colours become grey by the usual weights, and a transparent dot counts as paper. |
+
+`toRows()` gives the dots back as rows of `#` and `.`, to look at what a threshold made of a picture, and `isBlack(x, y)` reads one dot.
+
+- One dot of the image is one dot of the printer, about an eighth of a millimetre at the common 203 dpi. The package does not scale: resize the picture to the dots it should take on paper first, with the tool that decoded it.
+- `size:` lets the printer double the dots: `wide`, `tall` or `large`, as for text. A logo of 96 dots printed `large` is 192 dots wide for a quarter of the bytes, with visible steps on its edges.
+- An image is printed at the left edge. To centre it or move it to the right, pass `paperDots:`, the dots the printer has across the paper: usually 384 on 58 mm paper and 576, on some models 512, on 80 mm paper. The manual or the self-test page has the number. The image is then moved with white dots in front of every row, and an image wider than the paper throws when it is added.
+- The bytes are the raster command `GS v 0`, eight dots to a byte. An image of more than 2303 rows, the limit Epson's reference gives for most models, is sent as several commands one after the other.
+- A photo needs dithering to look like anything in black and white. The package only compares with a threshold; dither the picture before it comes here.
+
 ## Cash drawer
 
 A cash drawer has no connection of its own: it is plugged into the printer and opens when the printer sends a pulse down the cable. `openDrawer` adds that pulse to the job.
@@ -348,6 +394,7 @@ dart pub add receipt_builder
 | `qrCode(data, moduleSize:, correction:, align:)` | A QR code drawn by the printer. A bracketed line in text output. |
 | `pdf417(data, columns:, rows:, moduleWidth:, rowHeight:, correction:, truncated:, align:)` | A PDF417 symbol drawn by the printer. A bracketed line in text output. |
 | `barcode(data, type:, height:, moduleWidth:, text:, align:)` | A Code 128, EAN, UPC-A, UPC-E, Code 39, ITF, Codabar or Code 93 barcode drawn by the printer. A bracketed line in text output. |
+| `image(image, align:, size:, paperDots:)` | A `ReceiptImage`, dot for dot. A bracketed line with its size in text output. |
 | `feed([lines])` | Empty lines. |
 | `cut(partial:)` | Cuts the paper. Ignored in text output. |
 | `openDrawer(pin:, on:, off:)` | Opens the cash drawer plugged into the printer. Ignored in text output. |
@@ -367,6 +414,7 @@ dart pub add receipt_builder
 - **The printer's table is selected only when asked.** The number of a table differs between printer families, so `toEscPos(codePage:)` sends `ESC t n` only when you pass it, and `charset:` never sends it for you. Without it, only ASCII is certain to print as written.
 - **Codes are the one place where the printer aligns.** Text is placed with spaces, but a QR code or barcode is drawn by the printer and its width in dots is not known here. So a code is wrapped in the printer's alignment command (`ESC a`), which is set back to the left right after it; text never depends on it.
 - **Code content is counted, not escaped.** The commands for QR codes and barcodes carry the length of the content in front of it, so the printer reads exactly that many bytes as content. Barcode content is also checked when it is added: Code 128 takes printable ASCII only, EAN, UPC-A and UPC-E take digits and a correct check digit, Code 39 its own 43 characters, ITF an even number of digits.
+- **An image is moved with white dots, not with the printer's alignment.** Epson's reference for the raster command does not mention the alignment command, and printers that copy the command set differ in such corners. White dots in front of every row are certain to work, and they are the same idea as the spaces in front of a centred line. The price is the width of the paper in dots, which the caller has to know, and a few more bytes per row; in return an image that is too wide is found when it is added.
 - **The drawer is part of the job, not a second call.** A sale in cash is one thing for the app: print and open. With the pulse inside the receipt, both travel in one write, in the order they were added, and a job that fails on the way opens no drawer without a receipt. The times are `Duration`s and are checked when the call is made; the printer would silently take a byte that means something else.
 - **Every job starts with a reset** (`ESC @`), so bold or a code page left behind by an earlier job does not leak into this one.
 
@@ -374,7 +422,7 @@ dart pub add receipt_builder
 
 - A style is for a whole item: one word inside a line cannot be bold, underlined or inverted on its own. The underline is one dot thick.
 - Sizes are normal and double. Larger multipliers, a size per cell of a table row and scripts with wide characters are not supported yet.
-- No images. The drawer can be opened, but its state (open or closed) is not read. Barcodes are Code 128 (set B or set C, not mixed in one symbol), EAN-13, EAN-8, UPC-A, UPC-E (number system 0), Code 39, ITF, Codabar and Code 93; the GS1 DataBar kinds are not there. QR codes are model 2. PDF417 content is checked against byte mode only, and whether it fits into a fixed number of columns and rows is not checked. The package cannot tell whether a code fits on the paper, because the printer decides its size.
+- Images are black and white by a threshold: no dithering, no scaling other than the printer's doubling, no reading of PNG or JPEG files (a picture library decodes them; this package has no dependencies). The newer image commands (`GS ( L`, `GS 8 L`) and logos stored in the printer's memory are not used. The drawer can be opened, but its state (open or closed) is not read. Barcodes are Code 128 (set B or set C, not mixed in one symbol), EAN-13, EAN-8, UPC-A, UPC-E (number system 0), Code 39, ITF, Codabar and Code 93; the GS1 DataBar kinds are not there. QR codes are model 2. PDF417 content is checked against byte mode only, and whether it fits into a fixed number of columns and rows is not checked. The package cannot tell whether a code fits on the paper, because the printer decides its size.
 - Code pages are Windows-1252, PC858, PC852, PC866, PC737, PC775 and PC857. Hebrew, Arabic and other tables are not there yet, and one receipt uses one code page, so Greek or Cyrillic and accented Latin letters cannot share a receipt.
 - Sending the bytes is up to the app: the package has no Bluetooth, USB or network code, on purpose.
 
