@@ -3,6 +3,7 @@
 - `ReceiptBarcode.codabar`: Codabar (NW-7), digits and `- $ : / . +` between a start and a stop character, each one of `A` to `D`. The printer does not add the two, so they are sent with the content; content without them gets `A` at both ends. Small letters, one letter without the other and a pair with nothing between them throw.
 - `ReceiptBarcode.code93`: Code 93 with the ASCII characters from space to `~`. The printer adds the start and stop character and the two check characters.
 - Code that switches over every `ReceiptBarcode` value needs a case for the new ones.
+- `Receipt.pdf417`: a PDF417 symbol drawn by the printer (`GS ( k`), with `columns`, `rows`, `moduleWidth`, `rowHeight`, `truncated` and a `correction` level from 0 to 8. Without a level it follows the size of the content, 2 to 5, as the standard recommends. Content is sent as UTF-8 and limited to what a symbol holds in byte mode, 1108 bytes at level 0. Text output shows `[PDF417: ...]`.
 
 ## 0.9.0
 

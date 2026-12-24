@@ -15,7 +15,8 @@ final class _Lines extends _Item {
   final ReceiptSize size;
 }
 
-/// A QR code or barcode: drawn by the printer, a bracketed line in text.
+/// A QR code, PDF417 symbol or barcode: drawn by the printer, a bracketed
+/// line in text.
 final class _Code extends _Item {
   _Code(this.lines, this.commands, this.align);
 
@@ -187,6 +188,74 @@ final class Receipt {
     _items.add(_Code(codeLines('QR', data, width, align), commands, align));
   }
 
+  /// Adds a PDF417 symbol with [data] as its content: the stacked code on
+  /// boarding passes and parcel labels, which a laser scanner reads that
+  /// cannot read a QR code.
+  ///
+  /// The printer draws the symbol. [columns] is the number of codewords in
+  /// a row, from 1 to 30, and [rows] the number of rows, from 3 to 90; 0
+  /// leaves either to the printer, which then fits the symbol to the paper.
+  /// [moduleWidth] is the width of the thinnest bar in printer dots, from 2
+  /// to 8, and [rowHeight] the height of a row in modules, from 2 to 8.
+  /// [truncated] prints the narrower form without the indicator column on
+  /// the right, for paper that is not folded or scratched before it is
+  /// read.
+  ///
+  /// [correction] is the level from 0 to 8: each step doubles the codewords
+  /// kept for repair, from 2 to 512. Without it the level is the one the
+  /// standard recommends for the size of the content, 2 to 5.
+  ///
+  /// The content is sent as UTF-8. Its length is checked against what a
+  /// symbol holds when every byte is stored as a byte, 1108 bytes at level
+  /// 0. A printer packs digits and plain text tighter than that, so the
+  /// limit is on the safe side and turns away long content of digits that
+  /// a symbol could hold. A symbol wider or taller than the printer allows
+  /// is not printed, and neither is one whose content does not fit into
+  /// [columns] times [rows].
+  ///
+  /// Text output shows the content in brackets, `[PDF417: ...]`.
+  ///
+  /// Throws an [ArgumentError] when [data] is empty or too long for the
+  /// level, or when [columns] times [rows] is more than the 928 codewords
+  /// of the largest symbol, and a [RangeError] for a setting outside its
+  /// range.
+  void pdf417(
+    String data, {
+    int columns = 0,
+    int rows = 0,
+    int moduleWidth = 3,
+    int rowHeight = 3,
+    int? correction,
+    bool truncated = false,
+    ReceiptAlign align = ReceiptAlign.center,
+  }) {
+    RangeError.checkValueInInterval(columns, 0, 30, 'columns');
+    if (rows != 0) RangeError.checkValueInInterval(rows, 3, 90, 'rows');
+    RangeError.checkValueInInterval(moduleWidth, 2, 8, 'moduleWidth');
+    RangeError.checkValueInInterval(rowHeight, 2, 8, 'rowHeight');
+    if (correction != null) {
+      RangeError.checkValueInInterval(correction, 0, 8, 'correction');
+    }
+    if (columns * rows > 928) {
+      throw ArgumentError.value(
+        '$columns x $rows',
+        'columns, rows',
+        'A PDF417 symbol has at most 928 codewords',
+      );
+    }
+    final (bytes, level) = pdf417Bytes(data, correction);
+    final commands = pdf417Commands(
+      bytes,
+      columns: columns,
+      rows: rows,
+      moduleWidth: moduleWidth,
+      rowHeight: rowHeight,
+      correction: level,
+      truncated: truncated,
+    );
+    _items.add(_Code(codeLines('PDF417', data, width, align), commands, align));
+  }
+
   /// Adds a barcode of [type] with [data] as its content.
   ///
   /// The printer draws the bars: [height] is in printer dots, from 1 to
@@ -274,7 +343,8 @@ final class Receipt {
 
   /// The receipt line by line, without line endings.
   ///
-  /// A QR code or barcode is a line with its kind and content in brackets.
+  /// A QR code, PDF417 symbol or barcode is a line with its kind and
+  /// content in brackets.
   ///
   /// A line of double-width text has a space after each character, so it
   /// takes the columns it takes on paper. Double height cannot be shown in
@@ -310,8 +380,8 @@ final class Receipt {
   /// ```
   ///
   /// Covers what is printed as text: [text], [row], [columns] and the
-  /// character of a [rule]. The content of a QR code or barcode is not
-  /// encoded in the code page and is left out.
+  /// character of a [rule]. The content of a QR code, PDF417 symbol or
+  /// barcode is not encoded in the code page and is left out.
   Set<String> missing(ReceiptCharset charset) => {
     for (final item in _items)
       if (item is _Lines)
