@@ -1,3 +1,9 @@
+## 0.10.0
+
+- `ReceiptBarcode.codabar`: Codabar (NW-7), digits and `- $ : / . +` between a start and a stop character, each one of `A` to `D`. The printer does not add the two, so they are sent with the content; content without them gets `A` at both ends. Small letters, one letter without the other and a pair with nothing between them throw.
+- `ReceiptBarcode.code93`: Code 93 with the ASCII characters from space to `~`. The printer adds the start and stop character and the two check characters.
+- Code that switches over every `ReceiptBarcode` value needs a case for the new ones.
+
 ## 0.9.0
 
 - `ReceiptCharset.pc737`: Greek, capital and small letters with the accented vowels, `ϊ ϋ Ϊ Ϋ`, the final sigma and box-drawing characters. Table 14 on Epson-compatible printers. `ΐ` and `ΰ` are not in the code page, and it has no euro sign.
