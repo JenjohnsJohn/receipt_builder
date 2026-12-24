@@ -177,7 +177,7 @@ receipt.missing(ReceiptCharset.windows1252); // {Ż}
 ReceiptCharset.pc852.missing('Pączek z różą'); // {}
 ```
 
-Each character is listed once, in the order it appears. `Receipt.missing` covers everything that is printed as text, the character of a rule included; the content of a QR code or barcode does not go through the code page and is left out. To choose between the tables a printer has, take the first one with nothing missing:
+Each character is listed once, in the order it appears. `Receipt.missing` covers everything that is printed as text, the character of a rule included; the content of a QR code, PDF417 symbol or barcode does not go through the code page and is left out. To choose between the tables a printer has, take the first one with nothing missing:
 
 ```dart
 final charset = [ReceiptCharset.pc858, ReceiptCharset.pc852]
@@ -217,6 +217,7 @@ Text output has a line with the kind and the content in brackets where the paper
 | Call | Settings |
 | --- | --- |
 | `qrCode(data)` | `moduleSize:` dots per square, 1 to 16 (default 6); `correction:` `low`, `medium` (default), `quartile` or `high`; `align:` |
+| `pdf417(data)` | `columns:` codewords per row, 1 to 30, and `rows:` 3 to 90 (default 0 for both: the printer chooses); `moduleWidth:` 2 to 8 dots (default 3); `rowHeight:` 2 to 8 modules (default 3); `correction:` level 0 to 8 (default: by the size of the content); `truncated:`; `align:` |
 | `barcode(data)` | `type:` one of the kinds below (default `code128`); `height:` in dots (default 80); `moduleWidth:` 2 to 6 dots (default 2); `text:` readable digits `below` (default), `above` or `none`; `align:` |
 
 | `ReceiptBarcode` | Content | `GS k` type |
@@ -254,6 +255,21 @@ final labels = Receipt(width: 32)
 ```
 
 - QR content is sent as UTF-8. The printer picks the smallest symbol that holds it.
+- PDF417 is the stacked code on boarding passes and parcel labels. Laser scanners that cannot read a QR code read it, which is a reason to print one on a receipt: a return label or a voucher for a till with such a scanner.
+
+  ```dart
+  final label = Receipt(width: 32)
+    ..text('Return label', align: ReceiptAlign.center)
+    ..pdf417('RMA-2026-004711', columns: 3);
+  ```
+
+  ```
+            Return label
+     [PDF417: RMA-2026-004711]
+  ```
+
+  Left alone, the printer chooses columns and rows so that the symbol fits the paper; `columns:` or `rows:` fixes one of them, for a label that has to look the same every time. Every setting is sent with every symbol, because the printer keeps them from one symbol to the next. Like the other kinds it has not been run on hardware yet.
+- The correction level of a PDF417 symbol says how many codewords are kept for repair: 2 at level 0, twice as many with each step, 512 at level 8. Without `correction:` the level follows the size of the content the way the standard recommends, level 2 for a short number and up to level 5 for a long text. Content is sent as UTF-8 and is limited to what a symbol holds when every byte is stored as a byte: 1108 bytes at level 0, 1034 at level 5, 496 at level 8. A printer packs digits and plain text tighter, so the limit is on the safe side; it turns away a very long number that a symbol could still hold. Beyond ASCII, what a scanner makes of the bytes is up to the scanner.
 - An EAN or UPC-A number may come with or without its check digit. A missing one is added, a wrong one throws, and both outputs carry the full number.
 - UPC-E is the short form of a UPC-A number with zeros in the middle, for packages too small for twelve digits. Give the six digits between the guard bars (`425261`), with the number system `0` in front, with the check digit as well (`04252614`), or the UPC-A number itself, which is shortened and throws if it has no short form. Text output shows the eight digits. The printer gets the twelve digits of the UPC-A number and shortens them itself: the `GS k` command for UPC-E takes that form, and the shorter ones are not in every printer's manual. Like the other kinds it has not been run on hardware yet. Six digits that are not the short form of their number throw, and the message has the right ones: `120003` is written `120000`.
 - Code 128 set C packs two digits into each bar pattern, so a long number is about half as wide as in set B. Both print as `CODE128` in text output, because a scanner reads the same content from either.
@@ -263,7 +279,7 @@ final labels = Receipt(width: 32)
 - Code 93 is sent as given. The printer adds the start and stop character and the two check characters. It holds the same content as Code 128 set B in a different symbol, for scanners and systems that ask for Code 93.
 - Printers differ in the kinds of barcode they have. The numbers in the table are the ones in the ESC/POS command reference; a printer that does not know a kind prints nothing or prints the content as text. Check the manual or the self-test page.
 - Codes are centred unless you pass `align:`.
-- A symbol wider than the paper is not printed by the printer. On 58 mm paper keep QR content short or lower `moduleSize`; a long Code 128 needs 80 mm paper.
+- A symbol wider than the paper is not printed by the printer. On 58 mm paper keep QR and PDF417 content short or lower `moduleSize` / `moduleWidth`; a long Code 128 needs 80 mm paper.
 
 ## Cash drawer
 
@@ -304,6 +320,7 @@ dart pub add receipt_builder
 | `columns(columns, gap:, bold:, size:)` | A table row. Each `ReceiptColumn` has its text, an optional width and its own alignment. |
 | `rule([character])` | A line across the paper. |
 | `qrCode(data, moduleSize:, correction:, align:)` | A QR code drawn by the printer. A bracketed line in text output. |
+| `pdf417(data, columns:, rows:, moduleWidth:, rowHeight:, correction:, truncated:, align:)` | A PDF417 symbol drawn by the printer. A bracketed line in text output. |
 | `barcode(data, type:, height:, moduleWidth:, text:, align:)` | A Code 128, EAN, UPC-A, UPC-E, Code 39, ITF, Codabar or Code 93 barcode drawn by the printer. A bracketed line in text output. |
 | `feed([lines])` | Empty lines. |
 | `cut(partial:)` | Cuts the paper. Ignored in text output. |
@@ -329,7 +346,7 @@ dart pub add receipt_builder
 ## Limits
 
 - Sizes are normal and double. Larger multipliers, a size per cell of a table row and scripts with wide characters are not supported yet.
-- No images. The drawer can be opened, but its state (open or closed) is not read. Barcodes are Code 128 (set B or set C, not mixed in one symbol), EAN-13, EAN-8, UPC-A, UPC-E (number system 0), Code 39, ITF, Codabar and Code 93; PDF417 and the GS1 DataBar kinds are not there. QR codes are model 2. The package cannot tell whether a code fits on the paper, because the printer decides its size.
+- No images. The drawer can be opened, but its state (open or closed) is not read. Barcodes are Code 128 (set B or set C, not mixed in one symbol), EAN-13, EAN-8, UPC-A, UPC-E (number system 0), Code 39, ITF, Codabar and Code 93; the GS1 DataBar kinds are not there. QR codes are model 2. PDF417 content is checked against byte mode only, and whether it fits into a fixed number of columns and rows is not checked. The package cannot tell whether a code fits on the paper, because the printer decides its size.
 - Code pages are Windows-1252, PC858, PC852, PC866, PC737, PC775 and PC857. Hebrew, Arabic and other tables are not there yet, and one receipt uses one code page, so Greek or Cyrillic and accented Latin letters cannot share a receipt.
 - Sending the bytes is up to the app: the package has no Bluetooth, USB or network code, on purpose.
 
