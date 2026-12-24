@@ -138,6 +138,106 @@ List<int> qrCommands(
   ];
 }
 
+/// The most codewords one PDF417 symbol has, with the one that says how
+/// many there are and the ones for error correction.
+const _pdf417Codewords = 928;
+
+/// The codewords [bytes] bytes take in a PDF417 symbol in byte mode: one to
+/// switch to it, five for every six bytes and one for each byte left over.
+///
+/// A printer packs digits and plain text tighter than that. Byte mode holds
+/// any content, so it is the count that is sure to be enough.
+int pdf417DataCodewords(int bytes) => 1 + bytes ~/ 6 * 5 + bytes % 6;
+
+/// The most bytes a PDF417 symbol holds in byte mode at correction [level],
+/// 0 to 8: 1108 at level 0, 496 at level 8.
+int pdf417MaxBytes(int level) {
+  // Without the length, the correction codewords and the switch to byte
+  // mode.
+  final room = _pdf417Codewords - 1 - (2 << level) - 1;
+  return room ~/ 5 * 6 + room % 5;
+}
+
+/// The correction level for a PDF417 symbol with [codewords] data
+/// codewords when the caller names none.
+///
+/// It is the lowest level the standard recommends for the size: 2 up to 40
+/// codewords, 3 up to 160, 4 up to 320 and 5 above that. Content that
+/// leaves no room for level 5 gets the highest level that still fits.
+int pdf417Correction(int codewords) {
+  final recommended = switch (codewords) {
+    <= 40 => 2,
+    <= 160 => 3,
+    <= 320 => 4,
+    _ => 5,
+  };
+  for (var level = recommended; level > 0; level--) {
+    if (1 + codewords + (2 << level) <= _pdf417Codewords) return level;
+  }
+  return 0;
+}
+
+/// The bytes [data] takes in a PDF417 symbol and the correction level it
+/// is printed with: [correction], or the one [pdf417Correction] picks when
+/// it is null.
+///
+/// Throws an [ArgumentError] when [data] is empty or longer than a symbol
+/// holds in byte mode at that level.
+(List<int>, int) pdf417Bytes(String data, int? correction) {
+  final bytes = utf8.encode(data);
+  if (bytes.isEmpty) {
+    throw ArgumentError.value(data, 'data', 'Must not be empty');
+  }
+  final level =
+      correction ?? pdf417Correction(pdf417DataCodewords(bytes.length));
+  if (bytes.length > pdf417MaxBytes(level)) {
+    throw ArgumentError.value(
+      '${bytes.length} bytes',
+      'data',
+      'A PDF417 symbol is sure to hold ${pdf417MaxBytes(level)} bytes '
+          'at correction level $level',
+    );
+  }
+  return (bytes, level);
+}
+
+/// The printer commands for one PDF417 symbol (`GS ( k`, symbol type 48).
+///
+/// Every setting is sent each time: the printer keeps them until the next
+/// reset, and a symbol must not inherit the size of the one before it. The
+/// content is sent with its length in front, so no byte of it can be read
+/// as a command.
+List<int> pdf417Commands(
+  List<int> data, {
+  required int columns,
+  required int rows,
+  required int moduleWidth,
+  required int rowHeight,
+  required int correction,
+  required bool truncated,
+}) {
+  // Function 80 counts the three bytes in front of the data as well.
+  final stored = data.length + 3;
+  return [
+    // Function 65: codewords per row, 0 lets the printer choose.
+    _gs, 0x28, 0x6B, 3, 0, 48, 65, columns,
+    // Function 66: rows, 0 lets the printer choose.
+    _gs, 0x28, 0x6B, 3, 0, 48, 66, rows,
+    // Function 67: dots per module.
+    _gs, 0x28, 0x6B, 3, 0, 48, 67, moduleWidth,
+    // Function 68: the height of a row in modules.
+    _gs, 0x28, 0x6B, 3, 0, 48, 68, rowHeight,
+    // Function 69: a fixed correction level (48), 48 (level 0) to 56.
+    _gs, 0x28, 0x6B, 4, 0, 48, 69, 48, 48 + correction,
+    // Function 70: 0 for the standard symbol, 1 for the truncated one.
+    _gs, 0x28, 0x6B, 3, 0, 48, 70, truncated ? 1 : 0,
+    // Function 80: store the content.
+    _gs, 0x28, 0x6B, stored & 0xFF, stored >> 8, 48, 80, 48, ...data,
+    // Function 81: print what is stored.
+    _gs, 0x28, 0x6B, 3, 0, 48, 81, 48,
+  ];
+}
+
 final _digits = RegExp(r'^[0-9]+$');
 
 /// The check digit that follows [digits] in an EAN-13, EAN-8 or UPC-A
