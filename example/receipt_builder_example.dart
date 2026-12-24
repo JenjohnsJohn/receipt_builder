@@ -65,6 +65,13 @@ void main() {
     ..barcode('2026122100004711', type: ReceiptBarcode.code128C);
   print(labels.toText());
 
+  // A PDF417 symbol, for scanners that read stacked codes and no QR codes.
+  // Three codewords per row; the printer chooses the number of rows.
+  final label = Receipt(width: 32)
+    ..text('Return label', align: ReceiptAlign.center)
+    ..pdf417('RMA-2026-004711', columns: 3);
+  print(label.toText());
+
   // A cash sale: the drawer opens first, so the change can be counted
   // while the receipt prints. Text output has no line for it.
   final cash = Receipt(width: 32)
