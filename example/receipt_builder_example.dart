@@ -72,6 +72,34 @@ void main() {
     ..pdf417('RMA-2026-004711', columns: 3);
   print(label.toText());
 
+  // A small mark above the name of the shop, drawn with characters and
+  // centred on 58 mm paper (384 dots). The printer doubles the dots, so
+  // the cup is 32 dots wide on paper. Text output has a line with the size.
+  final cup = ReceiptImage.fromRows([
+    '....#...#...#...',
+    '...#...#...#....',
+    '....#...#...#...',
+    '................',
+    '.############...',
+    '.############.#.',
+    '.############..#',
+    '.############..#',
+    '.############.#.',
+    '..##########....',
+    '...########.....',
+    '################',
+  ]);
+  final branded = Receipt(width: 32)
+    ..image(
+      cup,
+      align: ReceiptAlign.center,
+      size: ReceiptSize.large,
+      paperDots: 384,
+    )
+    ..text('CORNER CAFE', align: ReceiptAlign.center, bold: true);
+  print(branded.toText());
+  print('${branded.toEscPos().length} bytes with the cup\n');
+
   // A cash sale: the drawer opens first, so the change can be counted
   // while the receipt prints. Text output has no line for it.
   final cash = Receipt(width: 32)
