@@ -5,5 +5,6 @@ export 'src/charset.dart' show ReceiptCharset;
 export 'src/codes.dart'
     show ReceiptBarcode, ReceiptBarcodeText, ReceiptQrCorrection;
 export 'src/drawer.dart' show ReceiptDrawerPin;
+export 'src/image.dart' show ReceiptImage;
 export 'src/layout.dart' show ReceiptAlign, ReceiptColumn, ReceiptSize;
 export 'src/receipt.dart' show Receipt;
