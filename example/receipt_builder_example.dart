@@ -60,6 +60,8 @@ void main() {
     ..barcode('042100005264', type: ReceiptBarcode.upcE)
     ..barcode('PART-4711', type: ReceiptBarcode.code39)
     ..barcode('00012345678905', type: ReceiptBarcode.itf)
+    ..barcode('A40156B', type: ReceiptBarcode.codabar)
+    ..barcode('Lot 7/b', type: ReceiptBarcode.code93)
     ..barcode('2026122100004711', type: ReceiptBarcode.code128C);
   print(labels.toText());
 
