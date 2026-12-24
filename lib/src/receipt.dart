@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'charset.dart';
 import 'codes.dart';
 import 'drawer.dart';
+import 'image.dart';
 import 'layout.dart';
 
 sealed class _Item {}
@@ -39,6 +40,14 @@ final class _Code extends _Item {
   final List<String> lines;
   final List<int> commands;
   final ReceiptAlign align;
+}
+
+/// A picture: dots for the printer, a bracketed line in text.
+final class _Image extends _Item {
+  _Image(this.lines, this.commands);
+
+  final List<String> lines;
+  final List<int> commands;
 }
 
 final class _Feed extends _Item {
@@ -369,6 +378,42 @@ final class Receipt {
     );
   }
 
+  /// Adds [image], for example the logo at the top of the receipt.
+  ///
+  /// The dots are sent as they are: one dot of the image is one dot of the
+  /// printer. A [size] other than normal lets the printer double them, so
+  /// [ReceiptSize.large] prints a logo of 96 dots 192 dots wide from a
+  /// quarter of the bytes.
+  ///
+  /// The image is printed at the left edge. To centre it or move it to the
+  /// right, pass [paperDots], the number of dots the printer has across
+  /// the paper: usually 384 on 58 mm paper and 576, on some models 512, on
+  /// 80 mm paper; the manual has the number. The image is then moved with
+  /// white dots in front of every row, the way text is moved with spaces,
+  /// and an image wider than the paper throws here; a printer would not
+  /// print the part that does not fit.
+  ///
+  /// An image starts on a line of its own and the next item starts below
+  /// it. Text output shows a line with the size on paper in brackets,
+  /// `[Image: 96 x 40 dots]`.
+  ///
+  /// Throws an [ArgumentError] when [align] is not the left edge and
+  /// [paperDots] is missing, or when the image is wider than [paperDots].
+  void image(
+    ReceiptImage image, {
+    ReceiptAlign align = ReceiptAlign.left,
+    ReceiptSize size = ReceiptSize.normal,
+    int? paperDots,
+  }) {
+    final padding = imagePadding(image.width, align, size, paperDots);
+    _items.add(
+      _Image(
+        codeLines('Image', imageLabel(image, size), width, align),
+        imageCommands(image, size: size, padding: padding),
+      ),
+    );
+  }
+
   /// Adds [lines] empty lines.
   ///
   /// Throws a [RangeError] outside 1 to 255, the range of the printer command.
@@ -411,7 +456,7 @@ final class Receipt {
   /// The receipt line by line, without line endings.
   ///
   /// A QR code, PDF417 symbol or barcode is a line with its kind and
-  /// content in brackets.
+  /// content in brackets, an image a line with its size.
   ///
   /// A line of double-width text has a space after each character, so it
   /// takes the columns it takes on paper. Double height cannot be shown in
@@ -421,7 +466,7 @@ final class Receipt {
       ...switch (item) {
         _Lines(:final lines, :final size) when size.isWide => lines.map(spread),
         _Lines(:final lines) => lines,
-        _Code(:final lines) => lines,
+        _Code(:final lines) || _Image(:final lines) => lines,
         _Feed(:final lines) => List.filled(lines, ''),
         _Cut() || _Drawer() => const <String>[],
       },
@@ -530,6 +575,8 @@ final class Receipt {
           }
           bytes.add(commands);
           if (align != ReceiptAlign.left) bytes.add([esc, 0x61, 0]);
+        case _Image(:final commands):
+          bytes.add(commands);
         case _Feed(:final lines):
           bytes.add([esc, 0x64, lines]);
         case _Cut(:final partial):
