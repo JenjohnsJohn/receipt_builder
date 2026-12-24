@@ -684,6 +684,179 @@ void main() {
       );
     });
 
+    test('Codabar is sent with its start and stop character', () {
+      final receipt = Receipt()
+        ..barcode(
+          'A40156B',
+          type: ReceiptBarcode.codabar,
+          align: ReceiptAlign.left,
+        );
+      expect(body(receipt), [
+        0x1D, 0x68, 80, // height
+        0x1D, 0x77, 2, // module width
+        0x1D, 0x48, 2, // text below
+        0x1D, 0x6B, 71, 7, 0x41, 0x34, 0x30, 0x31, 0x35, 0x36, 0x42, //
+      ]);
+      expect(receipt.toLines(), ['[CODABAR: A40156B]']);
+    });
+
+    test('Codabar without the two letters gets A at both ends', () {
+      final receipt = Receipt()
+        ..barcode(
+          '40156',
+          type: ReceiptBarcode.codabar,
+          align: ReceiptAlign.left,
+        );
+      expect(body(receipt).sublist(9), [
+        0x1D, 0x6B, 71, 7, 0x41, 0x34, 0x30, 0x31, 0x35, 0x36, 0x41, //
+      ]);
+      expect(receipt.toLines(), ['[CODABAR: A40156A]']);
+    });
+
+    test('Codabar takes each of its 16 characters and every letter pair', () {
+      const all = r'0123456789-$:/.+';
+      expect(all, hasLength(16));
+      for (final start in ['A', 'B', 'C', 'D']) {
+        for (final stop in ['A', 'B', 'C', 'D']) {
+          final receipt = Receipt(width: 60)
+            ..barcode(
+              '$start$all$stop',
+              type: ReceiptBarcode.codabar,
+              align: ReceiptAlign.left,
+            );
+          expect(body(receipt).sublist(9), [
+            0x1D, 0x6B, 71, 18, ...'$start$all$stop'.codeUnits, //
+          ]);
+          expect(receipt.toLines(), ['[CODABAR: $start$all$stop]']);
+        }
+      }
+    });
+
+    test('Codabar rejects what it has no bars for', () {
+      final receipt = Receipt();
+      for (final data in [
+        '',
+        // A start and a stop character with nothing between them.
+        'AB',
+        'A',
+        // One of the two letters only.
+        'A40156',
+        '40156B',
+        // A letter in the middle, other letters, small letters.
+        'A40A156B',
+        'E40156E',
+        'a40156b',
+        'A40156b',
+        '*40156*',
+        '40 156',
+        '40,156',
+        '40%156',
+        'A40156B\n',
+        '40156\n',
+        '\n40156',
+        '40\x1B@',
+      ]) {
+        expect(
+          () => receipt.barcode(data, type: ReceiptBarcode.codabar),
+          throwsArgumentError,
+          reason: data,
+        );
+      }
+      expect(receipt.toLines(), isEmpty);
+    });
+
+    test('Codabar is as long as one command can carry', () {
+      final receipt = Receipt()
+        ..barcode(
+          'C${'1' * 253}D',
+          type: ReceiptBarcode.codabar,
+          align: ReceiptAlign.left,
+        )
+        ..barcode(
+          '1' * 253,
+          type: ReceiptBarcode.codabar,
+          align: ReceiptAlign.left,
+        );
+      final bytes = body(receipt);
+      expect(bytes[12], 255);
+      expect(bytes, hasLength(2 * (9 + 4 + 255)));
+      // The two added letters count as well.
+      expect(
+        () => receipt.barcode('1' * 254, type: ReceiptBarcode.codabar),
+        throwsArgumentError,
+      );
+      expect(
+        () => receipt.barcode('A${'1' * 254}A', type: ReceiptBarcode.codabar),
+        throwsArgumentError,
+      );
+    });
+
+    test('Code 93 is sent as given, with its length', () {
+      final receipt = Receipt()
+        ..barcode(
+          'Lot 7/b',
+          type: ReceiptBarcode.code93,
+          align: ReceiptAlign.left,
+        );
+      expect(body(receipt), [
+        0x1D, 0x68, 80, // height
+        0x1D, 0x77, 2, // module width
+        0x1D, 0x48, 2, // text below
+        0x1D, 0x6B, 72, 7, 0x4C, 0x6F, 0x74, 0x20, 0x37, 0x2F, 0x62, //
+      ]);
+      expect(receipt.toLines(), ['[CODE93: Lot 7/b]']);
+    });
+
+    test('Code 93 takes every ASCII character from space to ~', () {
+      final all = String.fromCharCodes([for (var c = 0x20; c <= 0x7E; c++) c]);
+      expect(all, hasLength(95));
+      final receipt = Receipt(width: 120)
+        ..barcode(all, type: ReceiptBarcode.code93, align: ReceiptAlign.left);
+      expect(body(receipt).sublist(9), [0x1D, 0x6B, 72, 95, ...all.codeUnits]);
+      // A brace is not doubled as it is for Code 128.
+      expect(body(Receipt()..barcode('{', type: ReceiptBarcode.code93)), [
+        0x1B, 0x61, 1, //
+        0x1D, 0x68, 80, 0x1D, 0x77, 2, 0x1D, 0x48, 2, //
+        0x1D, 0x6B, 72, 1, 0x7B, //
+        0x1B, 0x61, 0, //
+      ]);
+    });
+
+    test('Code 93 rejects what is not printable ASCII', () {
+      final receipt = Receipt();
+      for (final data in [
+        '',
+        'CAFÉ',
+        'A\x1B@',
+        'A\nB',
+        'A\tB',
+        'A\x7F',
+        '€5',
+      ]) {
+        expect(
+          () => receipt.barcode(data, type: ReceiptBarcode.code93),
+          throwsArgumentError,
+          reason: data,
+        );
+      }
+      expect(receipt.toLines(), isEmpty);
+    });
+
+    test('Code 93 is as long as one command can carry', () {
+      final receipt = Receipt()
+        ..barcode(
+          'a' * 255,
+          type: ReceiptBarcode.code93,
+          align: ReceiptAlign.left,
+        );
+      expect(body(receipt)[12], 255);
+      expect(body(receipt), hasLength(9 + 4 + 255));
+      expect(
+        () => receipt.barcode('a' * 256, type: ReceiptBarcode.code93),
+        throwsArgumentError,
+      );
+    });
+
     test('every kind takes the settings and the alignment', () {
       const samples = {
         ReceiptBarcode.code128: 'A-47',
@@ -694,6 +867,8 @@ void main() {
         ReceiptBarcode.upcE: '01234565',
         ReceiptBarcode.code39: 'A-47',
         ReceiptBarcode.itf: '4711',
+        ReceiptBarcode.codabar: 'B4711C',
+        ReceiptBarcode.code93: 'a-47',
       };
       const systems = {
         ReceiptBarcode.code128: 73,
@@ -704,6 +879,8 @@ void main() {
         ReceiptBarcode.upcE: 66,
         ReceiptBarcode.code39: 69,
         ReceiptBarcode.itf: 70,
+        ReceiptBarcode.codabar: 71,
+        ReceiptBarcode.code93: 72,
       };
       for (final type in ReceiptBarcode.values) {
         final bytes = body(
