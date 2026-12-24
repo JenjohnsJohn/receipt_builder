@@ -124,6 +124,32 @@ T O T A L             1 3 . 5 0
 
 A wide row has half as many characters as a normal one, so it does not line up with normal rows that use the same widths. Give it widths of its own, as above. Widths that fit at normal size can be too many for a wide row; that throws when the row is added.
 
+## Underline and white on black
+
+`text`, `row` and `columns` take `underline: true` and `inverted: true`, for the heading of a table and for the one line that has to be seen from across the counter.
+
+```dart
+final receipt = Receipt(width: 32)
+  ..text('ORDER 47', align: ReceiptAlign.center, bold: true, inverted: true)
+  ..feed()
+  ..columns([
+    ReceiptColumn('Qty', width: 3),
+    ReceiptColumn('Article'),
+    ReceiptColumn('EUR', width: 6, align: ReceiptAlign.right),
+  ], underline: true)
+  ..columns([
+    ReceiptColumn('2', width: 3),
+    ReceiptColumn('Flat white'),
+    ReceiptColumn('7.00', width: 6, align: ReceiptAlign.right),
+  ]);
+```
+
+The line is drawn under each line of the item from its first to its last character (`ESC - 1`, one dot thick). The spaces that centre a text or move it to the right are sent before the underline is switched on, so the line sits under the words and does not start at the left edge. In a `row` or a table row it runs through the gaps between the texts.
+
+Inverted text is white on black (`GS B`). A printer blackens only the characters it prints, so every line of the item is filled with spaces up to the right edge and the black goes across the paper: `ORDER 47` above is a bar of 32 columns with the words in the middle. A wrapped row gives bars of the same width.
+
+The two cannot be combined: a printer does not underline inverted text, so asking for both throws when the line is added. Plain text has no form for either, as for bold; `toText()` is the same with and without them.
+
 ## Code pages
 
 A thermal printer prints bytes from a code page, not Unicode. `toEscPos` encodes Windows-1252 by default; pass `charset:` for a printer that has no such table, or for text Windows-1252 cannot hold. Many low-cost models have PC858 instead.
@@ -315,9 +341,9 @@ dart pub add receipt_builder
 
 | Call | Result |
 | --- | --- |
-| `text(text, align:, bold:, size:)` | Text, wrapped between words. A line break in the text starts a new line. |
-| `row(left, right, bold:, size:)` | Two columns, for an article and its price. The right text stays in one piece on the first line; the left text wraps beside and below it. |
-| `columns(columns, gap:, bold:, size:)` | A table row. Each `ReceiptColumn` has its text, an optional width and its own alignment. |
+| `text(text, align:, bold:, size:, underline:, inverted:)` | Text, wrapped between words. A line break in the text starts a new line. |
+| `row(left, right, bold:, size:, underline:, inverted:)` | Two columns, for an article and its price. The right text stays in one piece on the first line; the left text wraps beside and below it. |
+| `columns(columns, gap:, bold:, size:, underline:, inverted:)` | A table row. Each `ReceiptColumn` has its text, an optional width and its own alignment. |
 | `rule([character])` | A line across the paper. |
 | `qrCode(data, moduleSize:, correction:, align:)` | A QR code drawn by the printer. A bracketed line in text output. |
 | `pdf417(data, columns:, rows:, moduleWidth:, rowHeight:, correction:, truncated:, align:)` | A PDF417 symbol drawn by the printer. A bracketed line in text output. |
@@ -334,6 +360,7 @@ dart pub add receipt_builder
 - **Laid out when added.** The width is fixed in the constructor, and each call lays out its lines at once. A row whose right text cannot fit throws at the call that added it, where the stack trace is useful, and not later at the printer.
 - **A table is rows that use the same widths.** There is no table object that has to see all rows before it can print the first: `columns` lays out one row, and rows line up because the caller passes the same widths each time. A fixed width is kept as given; a text that is longer wraps, it is never cut. That costs a line of paper but never a digit of a price.
 - **Wide text is laid out, not just switched on.** Sending the double-width command alone would let the printer wrap a line wherever it runs out of paper. The package halves the column count first, so a wide line wraps between words and a wide row still ends at the right edge. A value that no longer fits throws when it is added. The size is set per item and reset after it (`GS ! 0`), like bold.
+- **A style covers the text or the paper, never half of each.** Alignment is done with spaces, and a printer underlines and blackens spaces like letters. So the underline is switched on after the spaces in front of a line, and an inverted line is filled to the right edge: the first follows the words, the second is a bar across the paper, and neither stops where the padding happens to end.
 - **Text cannot carry printer commands.** Article names and notes are typed by people. Control characters are replaced with spaces during layout and again with `?` when encoding, so a name containing an escape character cannot reset the printer or cut the paper. There is a test for it.
 - **One byte per character, and `?` for the rest.** Thermal printers print bytes from a code page, not Unicode. The package encodes the code page you choose and prints `?` for a character the chosen code page does not have, so a missing character is visible on paper and never shifts the columns. `missing` names those characters beforehand; it reports and never swaps a letter for a similar one, because whether `Ż` may print as `Z` is the shop's call.
 - **The code page is chosen at the output, not in the receipt.** Layout counts characters and every code page here is one byte per character, so the same `Receipt` can go to two printers with different tables. Only `toEscPos` knows about bytes.
@@ -345,6 +372,7 @@ dart pub add receipt_builder
 
 ## Limits
 
+- A style is for a whole item: one word inside a line cannot be bold, underlined or inverted on its own. The underline is one dot thick.
 - Sizes are normal and double. Larger multipliers, a size per cell of a table row and scripts with wide characters are not supported yet.
 - No images. The drawer can be opened, but its state (open or closed) is not read. Barcodes are Code 128 (set B or set C, not mixed in one symbol), EAN-13, EAN-8, UPC-A, UPC-E (number system 0), Code 39, ITF, Codabar and Code 93; the GS1 DataBar kinds are not there. QR codes are model 2. PDF417 content is checked against byte mode only, and whether it fits into a fixed number of columns and rows is not checked. The package cannot tell whether a code fits on the paper, because the printer decides its size.
 - Code pages are Windows-1252, PC858, PC852, PC866, PC737, PC775 and PC857. Hebrew, Arabic and other tables are not there yet, and one receipt uses one code page, so Greek or Cyrillic and accented Latin letters cannot share a receipt.
