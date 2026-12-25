@@ -49,6 +49,30 @@ final bytes = receipt.toEscPos(codePage: 16);
 // Bluetooth, USB, or a socket on port 9100.
 ```
 
+## Leaders
+
+On wide paper the eye loses the line between an article and its price. `fill:` on `row` puts a character into the gap on the first line, with a space on each side:
+
+```dart
+final receipt = Receipt(width: 32)
+  ..row('2 x Flat white', '7.00', fill: '.')
+  ..row('1 x Cheese toastie with pickles and mustard', '6.50', fill: '.')
+  ..row('1 x Sparkling water, large', '3.90', fill: '.')
+  ..rule()
+  ..row('TOTAL EUR', '17.40', bold: true);
+```
+
+```
+2 x Flat white ............ 7.00
+1 x Cheese toastie with ... 6.50
+pickles and mustard
+1 x Sparkling water, large  3.90
+--------------------------------
+TOTAL EUR                  17.40
+```
+
+The leader needs three columns, one for a character and a space on each side; a narrower gap stays empty, as in the third row. Only the first line of a row is filled, because that is the line the price is on. A row with an empty left or right text gets no leader. The character is text like the rest of the row: it is bold, large or underlined with it, and it has to be in the code page (a full stop is in every one; a middle dot `·` is in all but PC852, and `missing` names a character that would print as `?`).
+
 ## Tables
 
 `columns` adds a table row with any number of cells. Give the narrow columns a width and leave the name without one; it takes the columns that are left.
@@ -388,7 +412,7 @@ dart pub add receipt_builder
 | Call | Result |
 | --- | --- |
 | `text(text, align:, bold:, size:, underline:, inverted:)` | Text, wrapped between words. A line break in the text starts a new line. |
-| `row(left, right, bold:, size:, underline:, inverted:)` | Two columns, for an article and its price. The right text stays in one piece on the first line; the left text wraps beside and below it. |
+| `row(left, right, fill:, bold:, size:, underline:, inverted:)` | Two columns, for an article and its price. The right text stays in one piece on the first line; the left text wraps beside and below it. `fill:` is a character for the gap between them. |
 | `columns(columns, gap:, bold:, size:, underline:, inverted:)` | A table row. Each `ReceiptColumn` has its text, an optional width and its own alignment. |
 | `rule([character])` | A line across the paper. |
 | `qrCode(data, moduleSize:, correction:, align:)` | A QR code drawn by the printer. A bracketed line in text output. |
