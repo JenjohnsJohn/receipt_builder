@@ -401,6 +401,42 @@ The pulse is sent where it was added. Called first, the drawer opens while the r
 
 Times are sent in steps of 2 ms. `toText()` has no line for the drawer, so a preview shows the paper and nothing else. The package cannot tell whether the drawer opened or is open: that is a status the printer reports over the connection, which belongs to the app.
 
+## A header written once
+
+The name of the shop, its address and the line at the bottom are the same on every receipt. Build them once as receipts of their own and `add` them:
+
+```dart
+final header = Receipt(width: 32)
+  ..text('CORNER CAFE', align: ReceiptAlign.center, bold: true)
+  ..text('Open daily 8-18', align: ReceiptAlign.center)
+  ..rule();
+final footer = Receipt(width: 32)
+  ..feed()
+  ..text('Thank you!', align: ReceiptAlign.center)
+  ..feed(3)
+  ..cut();
+
+final receipt = Receipt(width: 32)
+  ..add(header)
+  ..row('2 x Flat white', '7.00')
+  ..rule()
+  ..row('TOTAL EUR', '7.00', bold: true)
+  ..add(footer);
+```
+
+```
+          CORNER CAFE
+        Open daily 8-18
+--------------------------------
+2 x Flat white              7.00
+--------------------------------
+TOTAL EUR                   7.00
+
+           Thank you!
+```
+
+Text and bytes are the same as if every call had been made on the one receipt: the added part brings no reset of its own, and a logo, a cut or the pulse for the drawer come along with the text. The content is taken as it is when `add` is called, so a header that gets another line afterwards does not change the receipts it is already in. The widths have to be equal, because every line was laid out when it was added; a header for 32 columns added to a receipt of 48 throws.
+
 ## Install
 
 ```sh
@@ -419,6 +455,7 @@ dart pub add receipt_builder
 | `pdf417(data, columns:, rows:, moduleWidth:, rowHeight:, correction:, truncated:, align:)` | A PDF417 symbol drawn by the printer. A bracketed line in text output. |
 | `barcode(data, type:, height:, moduleWidth:, text:, align:)` | A Code 128, EAN, UPC-A, UPC-E, Code 39, ITF, Codabar or Code 93 barcode drawn by the printer. A bracketed line in text output. |
 | `image(image, align:, size:, paperDots:)` | A `ReceiptImage`, dot for dot. A bracketed line with its size in text output. |
+| `add(other)` | Everything another receipt of the same width contains, for a header or footer built once. |
 | `feed([lines])` | Empty lines. |
 | `cut(partial:)` | Cuts the paper. Ignored in text output. |
 | `openDrawer(pin:, on:, off:)` | Opens the cash drawer plugged into the printer. Ignored in text output. |
