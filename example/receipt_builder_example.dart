@@ -120,6 +120,19 @@ void main() {
     ..cut();
   print(cash.toText());
 
+  // The parts every receipt of the shop has are built once and added.
+  final header = Receipt(width: 32)
+    ..text('CORNER CAFE', align: ReceiptAlign.center, bold: true)
+    ..rule();
+  final footer = Receipt(width: 32)
+    ..feed()
+    ..text('Thank you!', align: ReceiptAlign.center);
+  final takeaway = Receipt(width: 32)
+    ..add(header)
+    ..row('1 x Espresso to go', '2.40')
+    ..add(footer);
+  print(takeaway.toText());
+
   // What goes to the printer, over whatever connection the app has
   // (Bluetooth, USB, a socket on port 9100).
   final bytes = receipt.toEscPos(codePage: 16);
