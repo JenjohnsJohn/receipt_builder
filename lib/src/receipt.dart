@@ -124,13 +124,24 @@ final class Receipt {
   /// underline starts at the text, and the black of an inverted line
   /// starts at the edge of the paper.
   ///
+  /// [fill] is a character for the columns beside the text, one space
+  /// away from it, for a heading inside a line across the paper:
+  /// `------ ITEMS ------` when centred. Text at the left edge is filled to
+  /// the right edge, text at the right edge from the left one. A side
+  /// needs two columns, a space and a character; a side of one column
+  /// stays empty. Every line of a wrapped text is filled, an empty line
+  /// stays empty, and with [indent] the fill starts where the text may
+  /// start. The fill is text like the rest: it is bold, large or
+  /// underlined with it, and it has to be in the code page of the printer.
+  ///
   /// Throws an [ArgumentError] when [underline] and [inverted] are both
-  /// set: a printer does not underline inverted text, or when [indent]
-  /// leaves no column for the text, and a [RangeError] when [indent] is
-  /// negative.
+  /// set: a printer does not underline inverted text, when [indent]
+  /// leaves no column for the text, or when [fill] is not one visible
+  /// character, and a [RangeError] when [indent] is negative.
   void text(
     String text, {
     ReceiptAlign align = ReceiptAlign.left,
+    String? fill,
     int indent = 0,
     bool bold = false,
     ReceiptSize size = ReceiptSize.normal,
@@ -139,7 +150,10 @@ final class Receipt {
   }) {
     final columns = indentedWidth(size.columnsOn(width), indent);
     final lines = indentLines([
-      for (final line in wrap(text, columns)) alignLine(line, columns, align),
+      for (final line in wrap(text, columns))
+        fill == null
+            ? alignLine(line, columns, align)
+            : fillLine(line, columns, align, fill),
     ], indent);
     _items.add(
       _Lines(
