@@ -73,6 +73,35 @@ TOTAL EUR                  17.40
 
 The leader needs three columns, one for a character and a space on each side; a narrower gap stays empty, as in the third row. Only the first line of a row is filled, because that is the line the price is on. A row with an empty left or right text gets no leader. The character is text like the rest of the row: it is bold, large or underlined with it, and it has to be in the code page (a full stop is in every one; a middle dot `·` is in all but PC852, and `missing` names a character that would print as `?`).
 
+## Notes and extras under an article
+
+`indent:` on `text` and `row` starts every line a few characters in from the left edge, and the text wraps in the columns that remain. A note or an extra then stays under its article on every line:
+
+```dart
+final receipt = Receipt(width: 32)
+  ..row('1 x Flat white', '3.50')
+  ..text('with oat milk, an extra shot and not too hot, please', indent: 4)
+  ..row('1 x Cheese toastie', '6.50')
+  ..row('+ pickles', '0.50', indent: 4)
+  ..row('+ mustard from the farm next door', '0.80', indent: 4)
+  ..rule()
+  ..row('TOTAL EUR', '11.30', bold: true);
+```
+
+```
+1 x Flat white              3.50
+    with oat milk, an extra shot
+    and not too hot, please
+1 x Cheese toastie          6.50
+    + pickles               0.50
+    + mustard from the farm 0.80
+    next door
+--------------------------------
+TOTAL EUR                  11.30
+```
+
+The price of an indented row still ends at the right edge, and a leader (`fill:`) runs from the indented text to it. The indent counts characters of the item's size, so two characters of wide text are four columns of the paper. An underline starts at the text; the black of an inverted line starts at the edge of the paper, like every inverted line. An indent that leaves no column for the text throws when the item is added.
+
 ## Tables
 
 `columns` adds a table row with any number of cells. Give the narrow columns a width and leave the name without one; it takes the columns that are left.
@@ -447,8 +476,8 @@ dart pub add receipt_builder
 
 | Call | Result |
 | --- | --- |
-| `text(text, align:, bold:, size:, underline:, inverted:)` | Text, wrapped between words. A line break in the text starts a new line. |
-| `row(left, right, fill:, bold:, size:, underline:, inverted:)` | Two columns, for an article and its price. The right text stays in one piece on the first line; the left text wraps beside and below it. `fill:` is a character for the gap between them. |
+| `text(text, align:, indent:, bold:, size:, underline:, inverted:)` | Text, wrapped between words. A line break in the text starts a new line. `indent:` moves every line in from the left edge. |
+| `row(left, right, fill:, indent:, bold:, size:, underline:, inverted:)` | Two columns, for an article and its price. The right text stays in one piece on the first line; the left text wraps beside and below it. `fill:` is a character for the gap between them, `indent:` moves the left text in. |
 | `columns(columns, gap:, bold:, size:, underline:, inverted:)` | A table row. Each `ReceiptColumn` has its text, an optional width and its own alignment. |
 | `rule([character])` | A line across the paper. |
 | `qrCode(data, moduleSize:, correction:, align:)` | A QR code drawn by the printer. A bracketed line in text output. |

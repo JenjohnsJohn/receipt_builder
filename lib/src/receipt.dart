@@ -116,20 +116,31 @@ final class Receipt {
   /// text, so that a heading becomes a bar. Text output shows neither, as
   /// with [bold].
   ///
+  /// [indent] starts every line that many characters in from the left
+  /// edge, and the text wraps in the columns that remain, so the second
+  /// line of a note under an article stays under the note. [align] places
+  /// a line within those columns. The indent counts characters of [size]:
+  /// two characters of wide text are four columns of the paper. An
+  /// underline starts at the text, and the black of an inverted line
+  /// starts at the edge of the paper.
+  ///
   /// Throws an [ArgumentError] when [underline] and [inverted] are both
-  /// set: a printer does not underline inverted text.
+  /// set: a printer does not underline inverted text, or when [indent]
+  /// leaves no column for the text, and a [RangeError] when [indent] is
+  /// negative.
   void text(
     String text, {
     ReceiptAlign align = ReceiptAlign.left,
+    int indent = 0,
     bool bold = false,
     ReceiptSize size = ReceiptSize.normal,
     bool underline = false,
     bool inverted = false,
   }) {
-    final columns = size.columnsOn(width);
-    final lines = [
+    final columns = indentedWidth(size.columnsOn(width), indent);
+    final lines = indentLines([
       for (final line in wrap(text, columns)) alignLine(line, columns, align),
-    ];
+    ], indent);
     _items.add(
       _Lines(
         lines,
@@ -160,19 +171,30 @@ final class Receipt {
   /// runs from the start of [left] to the end of [right], through the gap
   /// between them.
   ///
-  /// Throws an [ArgumentError] when [right] leaves no column for [left],
-  /// when [fill] is not one visible character, or when [underline] and
-  /// [inverted] are both set.
+  /// [indent] starts every line of the row that many characters in from
+  /// the left edge, as for [text], for example for an extra with a price
+  /// of its own under an article. [right] still ends at the right edge,
+  /// and [left] wraps in the columns between the two.
+  ///
+  /// Throws an [ArgumentError] when [right] or [indent] leaves no column
+  /// for [left], when [fill] is not one visible character, or when
+  /// [underline] and [inverted] are both set, and a [RangeError] when
+  /// [indent] is negative.
   void row(
     String left,
     String right, {
     String? fill,
+    int indent = 0,
     bool bold = false,
     ReceiptSize size = ReceiptSize.normal,
     bool underline = false,
     bool inverted = false,
   }) {
-    final lines = layoutRow(left, right, size.columnsOn(width), fill: fill);
+    final columns = indentedWidth(size.columnsOn(width), indent);
+    final lines = indentLines(
+      layoutRow(left, right, columns, fill: fill),
+      indent,
+    );
     _items.add(
       _Lines(
         lines,

@@ -97,6 +97,35 @@ String alignLine(String line, int width, ReceiptAlign align) {
   };
 }
 
+/// The columns that are left for text when every line starts [indent]
+/// characters in from the left edge of [width] columns.
+///
+/// Throws a [RangeError] when [indent] is negative, and an [ArgumentError]
+/// when it leaves no column.
+int indentedWidth(int width, int indent) {
+  if (indent < 0) {
+    throw RangeError.range(indent, 0, null, 'indent');
+  }
+  if (indent >= width) {
+    throw ArgumentError.value(
+      indent,
+      'indent',
+      'Leaves no column for the text on $width columns',
+    );
+  }
+  return width - indent;
+}
+
+/// Moves [lines] to the right by [indent] spaces.
+///
+/// An empty line stays empty: spaces at the end of a line only cost paper
+/// feed time.
+List<String> indentLines(List<String> lines, int indent) {
+  if (indent == 0) return lines;
+  final space = ' ' * indent;
+  return [for (final line in lines) line.isEmpty ? line : '$space$line'];
+}
+
 /// Lays out [left] and [right] as one row: [right] ends at the right edge of
 /// the first line, [left] wraps in the columns that remain.
 ///
