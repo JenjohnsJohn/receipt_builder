@@ -42,6 +42,15 @@ void main() {
     );
   print(table.toText());
 
+  // Leaders from the article to its price, for wide paper. A space stays
+  // on each side of the dots.
+  final led = Receipt(width: 42)
+    ..row('2 x Flat white', '7.00', fill: '.')
+    ..row('1 x Cheese toastie with pickles', '6.50', fill: '.')
+    ..rule()
+    ..row('TOTAL', '13.50', bold: true);
+  print(led.toText());
+
   // A link to the digital receipt and an order number, drawn by the
   // printer. In text they are a line each, with the content in brackets.
   final codes = Receipt(width: 32)
