@@ -424,6 +424,40 @@ final class Receipt {
     );
   }
 
+  /// Adds everything [other] contains, in its order, as if the same calls
+  /// had been made on this receipt.
+  ///
+  /// For the parts every receipt of a shop has: build the header or the
+  /// footer once and add it to each receipt.
+  ///
+  /// ```dart
+  /// final header = Receipt(width: 32)
+  ///   ..text('CORNER CAFE', align: ReceiptAlign.center, bold: true)
+  ///   ..rule();
+  ///
+  /// final receipt = Receipt(width: 32)
+  ///   ..add(header)
+  ///   ..row('2 x Flat white', '7.00');
+  /// ```
+  ///
+  /// The content is taken as it is now: what is added to [other] later
+  /// does not appear here, and [other] is not changed. A receipt can be
+  /// added any number of times, to itself as well, which doubles it.
+  ///
+  /// Throws an [ArgumentError] when [other] has another [width]: its lines
+  /// were laid out on that width when they were added and cannot be laid
+  /// out again.
+  void add(Receipt other) {
+    if (other.width != width) {
+      throw ArgumentError.value(
+        other.width,
+        'other.width',
+        'Was laid out on ${other.width} columns, this receipt has $width',
+      );
+    }
+    _items.addAll(other._items.toList());
+  }
+
   /// Adds [lines] empty lines.
   ///
   /// Throws a [RangeError] outside 1 to 255, the range of the printer command.

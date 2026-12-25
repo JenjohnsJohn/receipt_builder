@@ -1,6 +1,7 @@
 ## 0.11.0
 
 - `fill:` on `Receipt.row`: a character that fills the gap between the left and the right text on the first line, for example `Flat white ........ 7.00`. A space stays on each side of the leader, so a gap of one or two columns stays empty, and a row with an empty left or right text gets none. Anything but one visible character throws when the row is added. Rows without `fill:` are laid out as before.
+- `Receipt.add(other)`: adds everything another receipt contains, in its order, for a header or footer that is built once and used on every receipt. The content is taken as it is at the call, so later additions to the other receipt do not follow. A receipt of another width throws, because its lines are already laid out.
 
 ## 0.10.0
 
