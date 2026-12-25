@@ -51,6 +51,15 @@ void main() {
     ..row('TOTAL', '13.50', bold: true);
   print(led.toText());
 
+  // A note and an extra under their article: every line of them starts
+  // four characters in, and the price of the extra stays at the edge.
+  final extras = Receipt(width: 32)
+    ..row('1 x Flat white', '3.50')
+    ..text('with oat milk, an extra shot and not too hot, please', indent: 4)
+    ..row('1 x Cheese toastie', '6.50')
+    ..row('+ pickles', '0.50', indent: 4);
+  print(extras.toText());
+
   // A link to the digital receipt and an order number, drawn by the
   // printer. In text they are a line each, with the content in brackets.
   final codes = Receipt(width: 32)
