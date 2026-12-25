@@ -97,6 +97,34 @@ String alignLine(String line, int width, ReceiptAlign align) {
   };
 }
 
+/// Places [line] at [align] within [width] like [alignLine] and fills the
+/// columns beside it with [fill], one space away from the text:
+/// `------ ITEMS ------`.
+///
+/// A side needs two columns, one for the space and one for a character; a
+/// side of one column stays empty. A centred line with an odd number of
+/// spare columns has the extra one on the right, as without [fill]. An
+/// empty line stays empty, because it has no text to fill up to, and a
+/// line that takes the whole width has no column left.
+///
+/// Throws an [ArgumentError] when [fill] is not one visible character.
+String fillLine(String line, int width, ReceiptAlign align, String fill) {
+  if (fill.length != 1 || sanitize(fill).trim().isEmpty) {
+    throw ArgumentError.value(fill, 'fill', 'Must be one visible character');
+  }
+  final spare = width - line.length;
+  if (line.isEmpty || spare <= 0) return line;
+  final before = switch (align) {
+    ReceiptAlign.left => 0,
+    ReceiptAlign.center => spare ~/ 2,
+    ReceiptAlign.right => spare,
+  };
+  final after = spare - before;
+  final lead = before >= 2 ? '${fill * (before - 1)} ' : ' ' * before;
+  final trail = after >= 2 ? ' ${fill * (after - 1)}' : '';
+  return '$lead$line$trail';
+}
+
 /// The columns that are left for text when every line starts [indent]
 /// characters in from the left edge of [width] columns.
 ///
