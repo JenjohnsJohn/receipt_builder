@@ -73,6 +73,35 @@ TOTAL EUR                  17.40
 
 The leader needs three columns, one for a character and a space on each side; a narrower gap stays empty, as in the third row. Only the first line of a row is filled, because that is the line the price is on. A row with an empty left or right text gets no leader. The character is text like the rest of the row: it is bold, large or underlined with it, and it has to be in the code page (a full stop is in every one; a middle dot `·` is in all but PC852, and `missing` names a character that would print as `?`).
 
+## A heading inside a rule
+
+`fill:` on `text` fills the columns beside the text, again with a space between the two. Centred, that is a heading inside a line across the paper:
+
+```dart
+final receipt = Receipt(width: 32)
+  ..text('DRINKS', align: ReceiptAlign.center, fill: '-')
+  ..row('2 x Flat white', '7.00')
+  ..text('FOOD', align: ReceiptAlign.center, fill: '-')
+  ..row('1 x Cheese toastie', '6.50')
+  ..rule()
+  ..row('TOTAL EUR', '13.50', bold: true)
+  ..feed()
+  ..text('COPY', align: ReceiptAlign.center, fill: '*', bold: true);
+```
+
+```
+------------ DRINKS ------------
+2 x Flat white              7.00
+------------- FOOD -------------
+1 x Cheese toastie          6.50
+--------------------------------
+TOTAL EUR                  13.50
+
+************* COPY *************
+```
+
+Text at the left edge is filled up to the right edge, text at the right edge from the left one. A side needs two columns, a space and a character; a side of one column stays empty, and a line that takes the whole width is printed as it is. Every line of a wrapped text is filled, an empty line stays empty. An odd spare column of a centred line is on the right, where it is without `fill:`, so the text does not move when the fill is added. As in a row, the character is text: bold, large or underlined with the heading, and it has to be in the code page.
+
 ## Notes and extras under an article
 
 `indent:` on `text` and `row` starts every line a few characters in from the left edge, and the text wraps in the columns that remain. A note or an extra then stays under its article on every line:
@@ -476,7 +505,7 @@ dart pub add receipt_builder
 
 | Call | Result |
 | --- | --- |
-| `text(text, align:, indent:, bold:, size:, underline:, inverted:)` | Text, wrapped between words. A line break in the text starts a new line. `indent:` moves every line in from the left edge. |
+| `text(text, align:, fill:, indent:, bold:, size:, underline:, inverted:)` | Text, wrapped between words. A line break in the text starts a new line. `fill:` is a character for the columns beside the text, `indent:` moves every line in from the left edge. |
 | `row(left, right, fill:, indent:, bold:, size:, underline:, inverted:)` | Two columns, for an article and its price. The right text stays in one piece on the first line; the left text wraps beside and below it. `fill:` is a character for the gap between them, `indent:` moves the left text in. |
 | `columns(columns, gap:, bold:, size:, underline:, inverted:)` | A table row. Each `ReceiptColumn` has its text, an optional width and its own alignment. |
 | `rule([character])` | A line across the paper. |
@@ -497,6 +526,7 @@ dart pub add receipt_builder
 - **Laid out when added.** The width is fixed in the constructor, and each call lays out its lines at once. A row whose right text cannot fit throws at the call that added it, where the stack trace is useful, and not later at the printer.
 - **A table is rows that use the same widths.** There is no table object that has to see all rows before it can print the first: `columns` lays out one row, and rows line up because the caller passes the same widths each time. A fixed width is kept as given; a text that is longer wraps, it is never cut. That costs a line of paper but never a digit of a price.
 - **Wide text is laid out, not just switched on.** Sending the double-width command alone would let the printer wrap a line wherever it runs out of paper. The package halves the column count first, so a wide line wraps between words and a wide row still ends at the right edge. A value that no longer fits throws when it is added. The size is set per item and reset after it (`GS ! 0`), like bold.
+- **A heading is filled, a rule is not given a label.** `------ ITEMS ------` could have been a rule with a text in it. It is a text with a fill, because then it wraps, takes an indent, a size and an alignment like every other text, and nothing new has to be learned for it; `rule` stays one line of one character.
 - **A style covers the text or the paper, never half of each.** Alignment is done with spaces, and a printer underlines and blackens spaces like letters. So the underline is switched on after the spaces in front of a line, and an inverted line is filled to the right edge: the first follows the words, the second is a bar across the paper, and neither stops where the padding happens to end.
 - **Text cannot carry printer commands.** Article names and notes are typed by people. Control characters are replaced with spaces during layout and again with `?` when encoding, so a name containing an escape character cannot reset the printer or cut the paper. There is a test for it.
 - **One byte per character, and `?` for the rest.** Thermal printers print bytes from a code page, not Unicode. The package encodes the code page you choose and prints `?` for a character the chosen code page does not have, so a missing character is visible on paper and never shifts the columns. `missing` names those characters beforehand; it reports and never swaps a letter for a similar one, because whether `Ż` may print as `Z` is the shop's call.

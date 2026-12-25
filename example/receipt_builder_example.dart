@@ -44,7 +44,9 @@ void main() {
 
   // Leaders from the article to its price, for wide paper. A space stays
   // on each side of the dots.
+  // The heading stands inside a rule: `fill:` on a text fills both sides.
   final led = Receipt(width: 42)
+    ..text('YOUR ORDER', align: ReceiptAlign.center, fill: '-')
     ..row('2 x Flat white', '7.00', fill: '.')
     ..row('1 x Cheese toastie with pickles', '6.50', fill: '.')
     ..rule()
