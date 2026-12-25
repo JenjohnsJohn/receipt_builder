@@ -148,21 +148,31 @@ final class Receipt {
   /// below it without running under it. With a wide [size] the row has half
   /// the columns, for example for the total.
   ///
+  /// [fill] is a character that leads the eye from [left] to [right] on
+  /// the first line, usually a dot: `Flat white ........ 7.00`. A space
+  /// stays on each side of the leader, so a gap of one or two columns stays
+  /// empty, and a row with an empty [left] or [right] gets none. Further
+  /// lines of a wrapped [left] are not filled. The leader is text like the
+  /// rest of the row: it is bold, large or underlined with it, and it has
+  /// to be in the code page of the printer.
+  ///
   /// [underline] and [inverted] work as for [text]. The line under a row
   /// runs from the start of [left] to the end of [right], through the gap
   /// between them.
   ///
-  /// Throws an [ArgumentError] when [right] leaves no column for [left], or
-  /// when [underline] and [inverted] are both set.
+  /// Throws an [ArgumentError] when [right] leaves no column for [left],
+  /// when [fill] is not one visible character, or when [underline] and
+  /// [inverted] are both set.
   void row(
     String left,
     String right, {
+    String? fill,
     bool bold = false,
     ReceiptSize size = ReceiptSize.normal,
     bool underline = false,
     bool inverted = false,
   }) {
-    final lines = layoutRow(left, right, size.columnsOn(width));
+    final lines = layoutRow(left, right, size.columnsOn(width), fill: fill);
     _items.add(
       _Lines(
         lines,

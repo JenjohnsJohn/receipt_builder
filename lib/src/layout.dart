@@ -100,8 +100,18 @@ String alignLine(String line, int width, ReceiptAlign align) {
 /// Lays out [left] and [right] as one row: [right] ends at the right edge of
 /// the first line, [left] wraps in the columns that remain.
 ///
-/// Throws an [ArgumentError] when [right] leaves no column for [left].
-List<String> layoutRow(String left, String right, int width) {
+/// With [fill], the columns between the two on the first line are filled
+/// with that character, one space away from each text: `Tea ...... 2.50`.
+/// The space on each side stays, so the leader needs a gap of three columns
+/// or more; a narrower gap stays empty, and so does a row without a left or
+/// a right text, which has nothing to lead from or to.
+///
+/// Throws an [ArgumentError] when [right] leaves no column for [left], or
+/// when [fill] is not one visible character.
+List<String> layoutRow(String left, String right, int width, {String? fill}) {
+  if (fill != null && (fill.length != 1 || sanitize(fill).trim().isEmpty)) {
+    throw ArgumentError.value(fill, 'fill', 'Must be one visible character');
+  }
   final value = sanitize(right).replaceAll('\n', ' ').trim();
   final leftWidth = width - value.length - 1;
   if (leftWidth < 1) {
@@ -112,10 +122,13 @@ List<String> layoutRow(String left, String right, int width) {
     );
   }
   final lines = wrap(left, leftWidth);
-  return [
-    (lines.first.padRight(leftWidth + 1) + value).trimRight(),
-    ...lines.skip(1),
-  ];
+  final first = lines.first;
+  final gap = leftWidth + 1 - first.length;
+  final between =
+      fill != null && gap >= 3 && first.isNotEmpty && value.isNotEmpty
+      ? ' ${fill * (gap - 2)} '
+      : ' ' * gap;
+  return [(first + between + value).trimRight(), ...lines.skip(1)];
 }
 
 /// One cell of a row added with `Receipt.columns`.
