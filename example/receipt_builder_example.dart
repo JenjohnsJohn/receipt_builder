@@ -120,6 +120,19 @@ void main() {
   print(branded.toText());
   print('${branded.toEscPos().length} bytes with the cup\n');
 
+  // Grey has to become dots. A ramp from black to white, 32 dots wide,
+  // dithered both ways and shown as rows of `#` and `.`: scattered dots by
+  // Floyd–Steinberg, a regular pattern by the ordered dither.
+  final ramp = [
+    for (var y = 0; y < 4; y++)
+      for (var x = 0; x < 32; x++) x * 255 ~/ 31,
+  ];
+  for (final dither in [ReceiptDither.floydSteinberg, ReceiptDither.ordered]) {
+    final shaded = ReceiptImage.fromLuminance(ramp, width: 32, dither: dither);
+    print(shaded.toRows().join('\n'));
+    print('');
+  }
+
   // A cash sale: the drawer opens first, so the change can be counted
   // while the receipt prints. Text output has no line for it.
   final cash = Receipt(width: 32)

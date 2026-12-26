@@ -1,3 +1,8 @@
+## 0.12.0
+
+- `dither:` on `ReceiptImage.fromLuminance` and `ReceiptImage.fromRgba`, with the new `ReceiptDither`: grey becomes a mix of black and white dots, so a photo or a shaded drawing can be printed. `floydSteinberg` passes what a dot is off to its neighbours and gives scattered dots; `ordered` compares every dot with a 4 x 4 Bayer matrix and gives one of 17 regular patterns. Black stays black and white stays white with both. `none` is the default, and images made without `dither:` have the dots they had.
+- A dither together with a `threshold:` other than 128 throws, because the threshold would have no effect.
+
 ## 0.11.0
 
 - `fill:` on `Receipt.row`: a character that fills the gap between the left and the right text on the first line, for example `Flat white ........ 7.00`. A space stays on each side of the leader, so a gap of one or two columns stays empty, and a row with an empty left or right text gets none. Anything but one visible character throws when the row is added. Rows without `fill:` are laid out as before.

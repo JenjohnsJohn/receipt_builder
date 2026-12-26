@@ -424,8 +424,8 @@ Text output has a line with the size on paper where the paper has the picture.
 | Constructor | Takes |
 | --- | --- |
 | `ReceiptImage.fromRows(rows)` | One string per row of dots: a space or `.` is white, any other character black. For a mark kept in the source code, and for tests. |
-| `ReceiptImage.fromLuminance(pixels, width:, threshold:)` | Grey values from 0 (black) to 255 (white), row by row. A dot is black below `threshold` (default 128). |
-| `ReceiptImage.fromRgba(bytes, width:, threshold:)` | Red, green, blue and alpha for every dot, as a picture library hands out a decoded PNG. Colours become grey by the usual weights, and a transparent dot counts as paper. |
+| `ReceiptImage.fromLuminance(pixels, width:, threshold:, dither:)` | Grey values from 0 (black) to 255 (white), row by row. A dot is black below `threshold` (default 128), or grey becomes a mix of dots with a `dither`. |
+| `ReceiptImage.fromRgba(bytes, width:, threshold:, dither:)` | Red, green, blue and alpha for every dot, as a picture library hands out a decoded PNG. Colours become grey by the usual weights, and a transparent dot counts as paper. |
 
 `toRows()` gives the dots back as rows of `#` and `.`, to look at what a threshold made of a picture, and `isBlack(x, y)` reads one dot.
 
@@ -433,7 +433,41 @@ Text output has a line with the size on paper where the paper has the picture.
 - `size:` lets the printer double the dots: `wide`, `tall` or `large`, as for text. A logo of 96 dots printed `large` is 192 dots wide for a quarter of the bytes, with visible steps on its edges.
 - An image is printed at the left edge. To centre it or move it to the right, pass `paperDots:`, the dots the printer has across the paper: usually 384 on 58 mm paper and 576, on some models 512, on 80 mm paper. The manual or the self-test page has the number. The image is then moved with white dots in front of every row, and an image wider than the paper throws when it is added.
 - The bytes are the raster command `GS v 0`, eight dots to a byte. An image of more than 2303 rows, the limit Epson's reference gives for most models, is sent as several commands one after the other.
-- A photo needs dithering to look like anything in black and white. The package only compares with a threshold; dither the picture before it comes here.
+
+### Photos and grey
+
+A threshold turns a grey area all black or all white. That is right for a logo and wrong for a photo or a shaded drawing, where the grey is the picture. A `dither` mixes black and white dots so that an area is as dark as its grey:
+
+```dart
+// Grey values of a decoded picture, already scaled to 384 dots across.
+final photo = ReceiptImage.fromLuminance(
+  greys,
+  width: 384,
+  dither: ReceiptDither.floydSteinberg,
+);
+```
+
+A ramp from black to white, 32 dots wide, both ways:
+
+```
+ReceiptDither.floydSteinberg        ReceiptDither.ordered
+##########.##.#.#.#..#..........    ####.#.#.#.#.#.#...#............
+######.#.##.##.#.#.#...#.#......    #########.###.#.#.#.#.#.#.#.....
+#########.##.#.#.#..#.#.........    ######.#.#.#.#.#.#...#..........
+####.##.##.##.#.#.#..#...#..#...    ###########.###.#.#.#.#.#.#.#...
+```
+
+| Dither | What it does |
+| --- | --- |
+| `ReceiptDither.none` | The default: every dot on its own, black below the threshold. For logos, signatures and line art. |
+| `ReceiptDither.floydSteinberg` | What a dot is darker or lighter than the picture goes to its neighbours to the right and below (7, 3, 5 and 1 parts of 16). Scattered dots without a visible pattern; the usual choice for a photo. |
+| `ReceiptDither.ordered` | Every dot is compared with a threshold that depends on its place in a 4 x 4 Bayer matrix. A grey becomes one of 17 regular patterns, and a dot does not depend on its neighbours. |
+
+- Both keep black black and white white, so a logo in pure black on white comes out the same with or without a dither. A logo with soft edges is the case for `none`: a dither would print the edge as loose dots.
+- Floyd–Steinberg works from left to right in every row, and what would leave the picture at an edge is dropped. The result is the same on every run and on every platform; it uses whole numbers only.
+- Which one prints better depends on the printer. Single scattered dots are the hardest thing for a thermal head, so on a worn or fast printer the patterns of `ordered` can come out more evenly; try both on the paper you use.
+- `threshold:` has no part in a dither, so passing one other than 128 together with a dither throws. To make a dithered picture lighter or darker, change its grey values before they come here.
+- With `size:` the printer doubles every dot of the dithered image, which makes the pattern coarse. Dither at the size on paper when the bytes allow it.
 
 ## Cash drawer
 
@@ -535,6 +569,7 @@ dart pub add receipt_builder
 - **Codes are the one place where the printer aligns.** Text is placed with spaces, but a QR code or barcode is drawn by the printer and its width in dots is not known here. So a code is wrapped in the printer's alignment command (`ESC a`), which is set back to the left right after it; text never depends on it.
 - **Code content is counted, not escaped.** The commands for QR codes and barcodes carry the length of the content in front of it, so the printer reads exactly that many bytes as content. Barcode content is also checked when it is added: Code 128 takes printable ASCII only, EAN, UPC-A and UPC-E take digits and a correct check digit, Code 39 its own 43 characters, ITF an even number of digits.
 - **An image is moved with white dots, not with the printer's alignment.** Epson's reference for the raster command does not mention the alignment command, and printers that copy the command set differ in such corners. White dots in front of every row are certain to work, and they are the same idea as the spaces in front of a centred line. The price is the width of the paper in dots, which the caller has to know, and a few more bytes per row; in return an image that is too wide is found when it is added.
+- **A dither and a threshold do not mix.** With error diffusion a threshold moves single dots but not how dark an area is, and with an ordered dither the matrix is the threshold. An argument that looks like a brightness control and is none would be a trap, so the combination throws, and brightness stays with whoever decoded the picture.
 - **The drawer is part of the job, not a second call.** A sale in cash is one thing for the app: print and open. With the pulse inside the receipt, both travel in one write, in the order they were added, and a job that fails on the way opens no drawer without a receipt. The times are `Duration`s and are checked when the call is made; the printer would silently take a byte that means something else.
 - **Every job starts with a reset** (`ESC @`), so bold or a code page left behind by an earlier job does not leak into this one.
 
@@ -542,7 +577,7 @@ dart pub add receipt_builder
 
 - A style is for a whole item: one word inside a line cannot be bold, underlined or inverted on its own. The underline is one dot thick.
 - Sizes are normal and double. Larger multipliers, a size per cell of a table row and scripts with wide characters are not supported yet.
-- Images are black and white by a threshold: no dithering, no scaling other than the printer's doubling, no reading of PNG or JPEG files (a picture library decodes them; this package has no dependencies). The newer image commands (`GS ( L`, `GS 8 L`) and logos stored in the printer's memory are not used. The drawer can be opened, but its state (open or closed) is not read. Barcodes are Code 128 (set B or set C, not mixed in one symbol), EAN-13, EAN-8, UPC-A, UPC-E (number system 0), Code 39, ITF, Codabar and Code 93; the GS1 DataBar kinds are not there. QR codes are model 2. PDF417 content is checked against byte mode only, and whether it fits into a fixed number of columns and rows is not checked. The package cannot tell whether a code fits on the paper, because the printer decides its size.
+- Images are black and white, by a threshold or by one of two dithers (Floyd–Steinberg, ordered 4 x 4). There is no gamma or contrast correction before a dither, no scaling other than the printer's doubling, no reading of PNG or JPEG files (a picture library decodes them; this package has no dependencies). The newer image commands (`GS ( L`, `GS 8 L`) and logos stored in the printer's memory are not used. The drawer can be opened, but its state (open or closed) is not read. Barcodes are Code 128 (set B or set C, not mixed in one symbol), EAN-13, EAN-8, UPC-A, UPC-E (number system 0), Code 39, ITF, Codabar and Code 93; the GS1 DataBar kinds are not there. QR codes are model 2. PDF417 content is checked against byte mode only, and whether it fits into a fixed number of columns and rows is not checked. The package cannot tell whether a code fits on the paper, because the printer decides its size.
 - Code pages are Windows-1252, PC858, PC852, PC866, PC737, PC775 and PC857. Hebrew, Arabic and other tables are not there yet, and one receipt uses one code page, so Greek or Cyrillic and accented Latin letters cannot share a receipt.
 - Sending the bytes is up to the app: the package has no Bluetooth, USB or network code, on purpose.
 
