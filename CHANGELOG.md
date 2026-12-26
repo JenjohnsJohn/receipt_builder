@@ -2,6 +2,7 @@
 
 - `dither:` on `ReceiptImage.fromLuminance` and `ReceiptImage.fromRgba`, with the new `ReceiptDither`: grey becomes a mix of black and white dots, so a photo or a shaded drawing can be printed. `floydSteinberg` passes what a dot is off to its neighbours and gives scattered dots; `ordered` compares every dot with a 4 x 4 Bayer matrix and gives one of 17 regular patterns. Black stays black and white stays white with both. `none` is the default, and images made without `dither:` have the dots they had.
 - A dither together with a `threshold:` other than 128 throws, because the threshold would have no effect.
+- `scaleTo:` on `ReceiptImage.fromLuminance` and `ReceiptImage.fromRgba`: the width the image gets in dots, with rows in proportion, for a picture that is not the size it should have on paper. Every dot is the average of the part of the picture it covers, taken from the grey values before the threshold or the dither, in whole numbers. A picture can be made smaller or larger; a `scaleTo:` below 1 throws. Images made without `scaleTo:` have the dots they had.
 
 ## 0.11.0
 
