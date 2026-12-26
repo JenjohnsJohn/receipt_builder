@@ -367,6 +367,41 @@ final class ReceiptImage {
       ]),
   ];
 
+  /// This image turned by quarter turns, clockwise for a positive
+  /// [quarterTurns] and the other way for a negative one: with 1 the left
+  /// edge becomes the top edge, with 2 the image stands on its head.
+  ///
+  /// For a picture that is longer than the paper is wide, a wordmark or a
+  /// banner: turned once it runs along the paper, which has no end. A
+  /// quarter turn moves every dot to a new place and changes none, so it
+  /// can be done to the finished dots; the image comes out [height] dots
+  /// wide and [width] rows tall. Other angles are not there.
+  ///
+  /// Any whole number is taken: 4 is no turn, 5 is 1, -1 is 3. This image
+  /// stays as it is, and a number of turns that changes nothing gives it
+  /// back.
+  ReceiptImage rotated([int quarterTurns = 1]) {
+    final turns = quarterTurns % 4;
+    if (turns == 0) return this;
+    final image = turns == 2
+        ? ReceiptImage._blank(width, height)
+        : ReceiptImage._blank(height, width);
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        if (!isBlack(x, y)) continue;
+        switch (turns) {
+          case 1:
+            image._set(height - 1 - y, x);
+          case 2:
+            image._set(width - 1 - x, height - 1 - y);
+          default:
+            image._set(y, width - 1 - x);
+        }
+      }
+    }
+    return image;
+  }
+
   @override
   String toString() => 'ReceiptImage($width x $height)';
 }
