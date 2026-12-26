@@ -50,8 +50,9 @@ enum ReceiptDither {
 /// ```
 ///
 /// One dot of the image is one dot of the printer, about an eighth of a
-/// millimetre on common models (203 dpi). Scale a picture to the dots it
-/// should take on paper before it comes here.
+/// millimetre on common models (203 dpi). A picture of another size is
+/// brought to the dots it should take on paper with `scaleTo:`, or by the
+/// tool that decoded it.
 final class ReceiptImage {
   ReceiptImage._(this.width, this.height, this._bits);
 
@@ -92,19 +93,43 @@ final class ReceiptImage {
   /// a photo; see [ReceiptDither]. The [threshold] has no part in that, so
   /// a dither together with a threshold other than 128 throws.
   ///
+  /// With [scaleTo] the image gets that many dots in a row, and rows in
+  /// proportion, whatever the size of the picture: 384 for a picture that
+  /// fills 58 mm paper. Every dot is the average of the part of the
+  /// picture it covers, taken from the grey values before the threshold or
+  /// the dither sees them, so a thin line becomes lighter and does not
+  /// vanish by chance. [width] stays the width of the picture in [pixels].
+  ///
   /// Throws an [ArgumentError] when [pixels] is empty, is not a whole
   /// number of rows or has a value outside 0 to 255, and a [RangeError]
-  /// for a [width] below 1 or a [threshold] outside 1 to 255.
+  /// for a [width] below 1, a [threshold] outside 1 to 255 or a [scaleTo]
+  /// below 1.
   factory ReceiptImage.fromLuminance(
     List<int> pixels, {
     required int width,
     int threshold = 128,
     ReceiptDither dither = ReceiptDither.none,
+    int? scaleTo,
   }) {
     final height = _rows(pixels.length, width, 1, 'pixels');
     RangeError.checkValueInInterval(threshold, 1, 255, 'threshold');
+    if (dither != ReceiptDither.none) _noThreshold(threshold);
+    if (scaleTo != null) {
+      final values = Int32List(pixels.length);
+      for (var i = 0; i < pixels.length; i++) {
+        values[i] = _byte(pixels[i], i, 'pixels');
+      }
+      return ReceiptImage._scaled(
+        values,
+        width,
+        height,
+        scaleTo: scaleTo,
+        unit: 1,
+        threshold: threshold,
+        dither: dither,
+      );
+    }
     if (dither != ReceiptDither.none) {
-      _noThreshold(threshold);
       final greys = Uint8List(pixels.length);
       for (var i = 0; i < pixels.length; i++) {
         greys[i] = _byte(pixels[i], i, 'pixels');
@@ -136,21 +161,31 @@ final class ReceiptImage {
   /// [ReceiptImage.fromLuminance]; a dither together with a threshold
   /// other than 128 throws.
   ///
+  /// With [scaleTo] the image gets that many dots in a row, and rows in
+  /// proportion, as in [ReceiptImage.fromLuminance]. What is averaged is
+  /// the grey on paper, so a transparent part of the picture lightens the
+  /// dots it shares with a dark one.
+  ///
   /// Throws an [ArgumentError] when [bytes] is empty, is not a whole
   /// number of rows or has a value outside 0 to 255, and a [RangeError]
-  /// for a [width] below 1 or a [threshold] outside 1 to 255.
+  /// for a [width] below 1, a [threshold] outside 1 to 255 or a [scaleTo]
+  /// below 1.
   factory ReceiptImage.fromRgba(
     List<int> bytes, {
     required int width,
     int threshold = 128,
     ReceiptDither dither = ReceiptDither.none,
+    int? scaleTo,
   }) {
     final height = _rows(bytes.length, width, 4, 'bytes');
     RangeError.checkValueInInterval(threshold, 1, 255, 'threshold');
     final dithered = dither != ReceiptDither.none;
     if (dithered) _noThreshold(threshold);
     final image = ReceiptImage._blank(width, height);
-    final greys = dithered ? Uint8List(width * height) : null;
+    final greys = dithered && scaleTo == null
+        ? Uint8List(width * height)
+        : null;
+    final onPapers = scaleTo == null ? null : Int32List(width * height);
     for (var i = 0; i < bytes.length; i += 4) {
       final red = _byte(bytes[i], i, 'bytes');
       final green = _byte(bytes[i + 1], i + 1, 'bytes');
@@ -161,15 +196,89 @@ final class ReceiptImage {
       // Over white paper: alpha parts of the grey, the rest white.
       final onPaper = grey * alpha + 255000 * (255 - alpha);
       final dot = i ~/ 4;
-      if (greys != null) {
+      if (onPapers != null) {
+        onPapers[dot] = onPaper;
+      } else if (greys != null) {
         greys[dot] = (onPaper + 127500) ~/ 255000;
       } else if (onPaper < threshold * 255000) {
         image._set(dot % width, dot ~/ width);
       }
     }
+    if (onPapers != null) {
+      return ReceiptImage._scaled(
+        onPapers,
+        width,
+        height,
+        scaleTo: scaleTo!,
+        unit: 255000,
+        threshold: threshold,
+        dither: dither,
+      );
+    }
     return greys == null
         ? image
         : ReceiptImage._dithered(greys, width, height, dither);
+  }
+
+  /// The picture in [values], [width] by [height], brought to [scaleTo]
+  /// dots in a row and then made black and white by [threshold] or
+  /// [dither]. A grey value is [unit] in [values], so that the RGBA
+  /// constructor can pass its thousandths over white paper unrounded.
+  factory ReceiptImage._scaled(
+    Int32List values,
+    int width,
+    int height, {
+    required int scaleTo,
+    required int unit,
+    required int threshold,
+    required ReceiptDither dither,
+  }) {
+    RangeError.checkValueInInterval(scaleTo, 1, 0xFFFF * 8, 'scaleTo');
+    // Rows in proportion, to the nearest whole row and at least one.
+    final rows = (height * scaleTo + width ~/ 2) ~/ width;
+    final newHeight = rows < 1 ? 1 : rows;
+    // Across, a column of the picture is scaleTo units wide and a dot of
+    // the image width units; down, a row is newHeight units tall and a
+    // dot height units. So every dot covers width * height units of the
+    // picture, and the sum below is its average times that, in whole
+    // numbers.
+    final area = width * height;
+    final sums = List<int>.filled(scaleTo * newHeight, 0);
+    for (var y = 0; y < newHeight; y++) {
+      final top = y * height;
+      final bottom = top + height;
+      for (var row = top ~/ newHeight; row * newHeight < bottom; row++) {
+        final tall = _overlap(top, bottom, row * newHeight, newHeight);
+        for (var x = 0; x < scaleTo; x++) {
+          final left = x * width;
+          final right = left + width;
+          var sum = 0;
+          for (
+            var column = left ~/ scaleTo;
+            column * scaleTo < right;
+            column++
+          ) {
+            sum +=
+                _overlap(left, right, column * scaleTo, scaleTo) *
+                values[row * width + column];
+          }
+          sums[y * scaleTo + x] += tall * sum;
+        }
+      }
+    }
+    final whole = unit * area;
+    if (dither != ReceiptDither.none) {
+      final greys = Uint8List(sums.length);
+      for (var i = 0; i < sums.length; i++) {
+        greys[i] = (sums[i] + whole ~/ 2) ~/ whole;
+      }
+      return ReceiptImage._dithered(greys, scaleTo, newHeight, dither);
+    }
+    final image = ReceiptImage._blank(scaleTo, newHeight);
+    for (var i = 0; i < sums.length; i++) {
+      if (sums[i] < threshold * whole) image._set(i % scaleTo, i ~/ scaleTo);
+    }
+    return image;
   }
 
   /// The dots of [greys], one value from 0 to 255 per dot, by [dither].
@@ -273,6 +382,13 @@ int _rows(int length, int width, int perDot, String name) {
     );
   }
   return length ~/ (width * perDot);
+}
+
+/// How much of the stretch from [from] to [to] lies in the piece that
+/// starts at [start] and is [length] long.
+int _overlap(int from, int to, int start, int length) {
+  final end = start + length;
+  return (to < end ? to : end) - (from > start ? from : start);
 }
 
 /// The 4 x 4 Bayer matrix, row by row. As the grey gets darker the dots of

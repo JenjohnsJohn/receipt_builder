@@ -133,6 +133,20 @@ void main() {
     print('');
   }
 
+  // A picture of another size is scaled with `scaleTo:`. A black disc drawn
+  // 48 dots across becomes one of 16: every dot is the average of the nine
+  // it replaces, and the threshold decides after that.
+  final disc = [
+    for (var y = 0; y < 48; y++)
+      for (var x = 0; x < 48; x++)
+        (2 * x - 47) * (2 * x - 47) + (2 * y - 47) * (2 * y - 47) <= 47 * 47
+            ? 0
+            : 255,
+  ];
+  final small = ReceiptImage.fromLuminance(disc, width: 48, scaleTo: 16);
+  print(small.toRows().join('\n'));
+  print('');
+
   // A cash sale: the drawer opens first, so the change can be counted
   // while the receipt prints. Text output has no line for it.
   final cash = Receipt(width: 32)
