@@ -147,6 +147,19 @@ void main() {
   print(small.toRows().join('\n'));
   print('');
 
+  // A picture that is longer than the paper is wide is turned and printed
+  // along the paper: a quarter turn clockwise, every dot moved, none
+  // changed.
+  final arrow = ReceiptImage.fromRows([
+    '....#...',
+    '.....#..',
+    '########',
+    '.....#..',
+    '....#...',
+  ]);
+  print(arrow.rotated().toRows().join('\n'));
+  print('');
+
   // A cash sale: the drawer opens first, so the change can be counted
   // while the receipt prints. Text output has no line for it.
   final cash = Receipt(width: 32)
