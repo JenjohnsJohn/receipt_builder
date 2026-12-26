@@ -427,7 +427,7 @@ Text output has a line with the size on paper where the paper has the picture.
 | `ReceiptImage.fromLuminance(pixels, width:, threshold:, dither:, scaleTo:)` | Grey values from 0 (black) to 255 (white), row by row. A dot is black below `threshold` (default 128), or grey becomes a mix of dots with a `dither`. `scaleTo:` is the width the image gets, in dots. |
 | `ReceiptImage.fromRgba(bytes, width:, threshold:, dither:, scaleTo:)` | Red, green, blue and alpha for every dot, as a picture library hands out a decoded PNG. Colours become grey by the usual weights, and a transparent dot counts as paper. |
 
-`toRows()` gives the dots back as rows of `#` and `.`, to look at what a threshold made of a picture, and `isBlack(x, y)` reads one dot.
+`toRows()` gives the dots back as rows of `#` and `.`, to look at what a threshold made of a picture, and `isBlack(x, y)` reads one dot. `rotated()` gives the image turned by a quarter turn, see below.
 
 - One dot of the image is one dot of the printer, about an eighth of a millimetre at the common 203 dpi. A picture of another size is brought to its dots with `scaleTo:`, see below.
 - `size:` lets the printer double the dots: `wide`, `tall` or `large`, as for text. A logo of 96 dots printed `large` is 192 dots wide for a quarter of the bytes, with visible steps on its edges.
@@ -469,6 +469,38 @@ A black disc drawn 48 dots across, with `scaleTo: 16`:
 - `width:` stays the width of the picture you pass. `scaleTo:` with that same number changes nothing.
 - A larger number makes the picture larger: its dots are repeated, and mixed where an edge falls inside a dot. For twice the size the printer's own doubling (`size:`) gives the same dots for a quarter of the bytes.
 - The work is in whole numbers, so the dots are the same on every platform. Bilinear and sharper filters are not there; for a photo that needs them, scale with the picture library and leave `scaleTo:` out.
+
+### A picture on its side
+
+A wordmark or a banner can be longer than the paper is wide. The paper has no end in the other direction, so the picture is turned: `rotated()` gives the image a quarter turn clockwise, and its left edge becomes the top edge.
+
+```dart
+final arrow = ReceiptImage.fromRows([
+  '....#...',
+  '.....#..',
+  '########',
+  '.....#..',
+  '....#...',
+]);
+
+arrow.rotated().toRows();
+```
+
+```
+..#..
+..#..
+..#..
+..#..
+#.#.#
+.###.
+..#..
+..#..
+```
+
+- `rotated(2)` stands the image on its head and `rotated(3)`, or `rotated(-1)`, turns it the other way. Any whole number is taken, and four turns are none.
+- The image that is turned stays as it is: `rotated` gives a new one, `height` dots wide and `width` rows tall.
+- A quarter turn moves every dot and changes none, so it is done to the finished dots and can be undone by turning back. That is the difference to a new size, which has to work on the grey. With a dither the pattern turns with the picture; dither first and turn after, or turn the grey values yourself, as you like.
+- Other angles are not there: a dot that lands between four dots would have to be guessed.
 
 ### Photos and grey
 
@@ -615,7 +647,7 @@ dart pub add receipt_builder
 
 - A style is for a whole item: one word inside a line cannot be bold, underlined or inverted on its own. The underline is one dot thick.
 - Sizes are normal and double. Larger multipliers, a size per cell of a table row and scripts with wide characters are not supported yet.
-- Images are black and white, by a threshold or by one of two dithers (Floyd–Steinberg, ordered 4 x 4). There is no gamma or contrast correction before a dither, scaling by averaging only (no bilinear or sharper filter, no cropping, no rotation), no reading of PNG or JPEG files (a picture library decodes them; this package has no dependencies). The newer image commands (`GS ( L`, `GS 8 L`) and logos stored in the printer's memory are not used. The drawer can be opened, but its state (open or closed) is not read. Barcodes are Code 128 (set B or set C, not mixed in one symbol), EAN-13, EAN-8, UPC-A, UPC-E (number system 0), Code 39, ITF, Codabar and Code 93; the GS1 DataBar kinds are not there. QR codes are model 2. PDF417 content is checked against byte mode only, and whether it fits into a fixed number of columns and rows is not checked. The package cannot tell whether a code fits on the paper, because the printer decides its size.
+- Images are black and white, by a threshold or by one of two dithers (Floyd–Steinberg, ordered 4 x 4). There is no gamma or contrast correction before a dither, scaling by averaging only (no bilinear or sharper filter, no cropping), turned by quarter turns only, no reading of PNG or JPEG files (a picture library decodes them; this package has no dependencies). The newer image commands (`GS ( L`, `GS 8 L`) and logos stored in the printer's memory are not used. The drawer can be opened, but its state (open or closed) is not read. Barcodes are Code 128 (set B or set C, not mixed in one symbol), EAN-13, EAN-8, UPC-A, UPC-E (number system 0), Code 39, ITF, Codabar and Code 93; the GS1 DataBar kinds are not there. QR codes are model 2. PDF417 content is checked against byte mode only, and whether it fits into a fixed number of columns and rows is not checked. The package cannot tell whether a code fits on the paper, because the printer decides its size.
 - Code pages are Windows-1252, PC858, PC852, PC866, PC737, PC775 and PC857. Hebrew, Arabic and other tables are not there yet, and one receipt uses one code page, so Greek or Cyrillic and accented Latin letters cannot share a receipt.
 - Sending the bytes is up to the app: the package has no Bluetooth, USB or network code, on purpose.
 
