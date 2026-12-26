@@ -8,6 +8,29 @@ import 'layout.dart';
 /// exactly the paper its rows need.
 const imageBandRows = 2303;
 
+/// How [ReceiptImage.fromLuminance] and [ReceiptImage.fromRgba] turn grey
+/// into dots that are black or white.
+enum ReceiptDither {
+  /// Every dot on its own: black below the threshold, white from it on.
+  /// Right for a logo, a signature or line art, where a grey edge should
+  /// become a clean edge. A grey area becomes all black or all white.
+  none,
+
+  /// Floyd–Steinberg error diffusion: what a dot is darker or lighter than
+  /// the picture goes to its neighbours to the right and below, so an area
+  /// has as many black dots as its grey asks for. The dots are scattered
+  /// without a visible pattern; the usual choice for a photo.
+  floydSteinberg,
+
+  /// Ordered dithering with a 4 x 4 Bayer matrix: every dot is compared
+  /// with a threshold that depends only on its place, so a grey becomes a
+  /// regular pattern, one of 17 between white and black. A dot does not
+  /// depend on its neighbours, so the same part of a picture gives the
+  /// same dots wherever it is cut, and the patterns are the easier ones
+  /// for a print head that loses single dots.
+  ordered,
+}
+
 /// A picture in black and white for [Receipt.image], for example a logo.
 ///
 /// A thermal printer has no grey: every dot is burnt or left alone. So an
@@ -65,6 +88,10 @@ final class ReceiptImage {
   /// on white is right with the default; raise it when thin grey lines go
   /// missing.
   ///
+  /// With a [dither] grey areas become a mix of black and white dots, for
+  /// a photo; see [ReceiptDither]. The [threshold] has no part in that, so
+  /// a dither together with a threshold other than 128 throws.
+  ///
   /// Throws an [ArgumentError] when [pixels] is empty, is not a whole
   /// number of rows or has a value outside 0 to 255, and a [RangeError]
   /// for a [width] below 1 or a [threshold] outside 1 to 255.
@@ -72,9 +99,18 @@ final class ReceiptImage {
     List<int> pixels, {
     required int width,
     int threshold = 128,
+    ReceiptDither dither = ReceiptDither.none,
   }) {
     final height = _rows(pixels.length, width, 1, 'pixels');
     RangeError.checkValueInInterval(threshold, 1, 255, 'threshold');
+    if (dither != ReceiptDither.none) {
+      _noThreshold(threshold);
+      final greys = Uint8List(pixels.length);
+      for (var i = 0; i < pixels.length; i++) {
+        greys[i] = _byte(pixels[i], i, 'pixels');
+      }
+      return ReceiptImage._dithered(greys, width, height, dither);
+    }
     final image = ReceiptImage._blank(width, height);
     for (var i = 0; i < pixels.length; i++) {
       if (_byte(pixels[i], i, 'pixels') < threshold) {
@@ -95,6 +131,11 @@ final class ReceiptImage {
   /// grey is mixed with white by its alpha. The dot is black when the
   /// result is below [threshold].
   ///
+  /// With a [dither] the grey on paper, rounded to a whole value from 0 to
+  /// 255, becomes a mix of black and white dots as in
+  /// [ReceiptImage.fromLuminance]; a dither together with a threshold
+  /// other than 128 throws.
+  ///
   /// Throws an [ArgumentError] when [bytes] is empty, is not a whole
   /// number of rows or has a value outside 0 to 255, and a [RangeError]
   /// for a [width] below 1 or a [threshold] outside 1 to 255.
@@ -102,10 +143,14 @@ final class ReceiptImage {
     List<int> bytes, {
     required int width,
     int threshold = 128,
+    ReceiptDither dither = ReceiptDither.none,
   }) {
     final height = _rows(bytes.length, width, 4, 'bytes');
     RangeError.checkValueInInterval(threshold, 1, 255, 'threshold');
+    final dithered = dither != ReceiptDither.none;
+    if (dithered) _noThreshold(threshold);
     final image = ReceiptImage._blank(width, height);
+    final greys = dithered ? Uint8List(width * height) : null;
     for (var i = 0; i < bytes.length; i += 4) {
       final red = _byte(bytes[i], i, 'bytes');
       final green = _byte(bytes[i + 1], i + 1, 'bytes');
@@ -115,10 +160,62 @@ final class ReceiptImage {
       final grey = 299 * red + 587 * green + 114 * blue;
       // Over white paper: alpha parts of the grey, the rest white.
       final onPaper = grey * alpha + 255000 * (255 - alpha);
-      if (onPaper < threshold * 255000) {
-        final dot = i ~/ 4;
+      final dot = i ~/ 4;
+      if (greys != null) {
+        greys[dot] = (onPaper + 127500) ~/ 255000;
+      } else if (onPaper < threshold * 255000) {
         image._set(dot % width, dot ~/ width);
       }
+    }
+    return greys == null
+        ? image
+        : ReceiptImage._dithered(greys, width, height, dither);
+  }
+
+  /// The dots of [greys], one value from 0 to 255 per dot, by [dither].
+  factory ReceiptImage._dithered(
+    Uint8List greys,
+    int width,
+    int height,
+    ReceiptDither dither,
+  ) {
+    final image = ReceiptImage._blank(width, height);
+    if (dither == ReceiptDither.ordered) {
+      for (var y = 0; y < height; y++) {
+        for (var x = 0; x < width; x++) {
+          // The matrix value m stands for the grey (m + 0.5) / 16 of the
+          // way from black to white; both sides are doubled to stay whole.
+          final level = 2 * _bayer[(y & 3) * 4 + (x & 3)] + 1;
+          if (32 * greys[y * width + x] < 255 * level) image._set(x, y);
+        }
+      }
+      return image;
+    }
+    // Floyd–Steinberg. The error a dot leaves is kept in sixteenths of a
+    // grey value for the dots of this row and of the next one; index x + 1
+    // so that the dot below left of the first column has a place.
+    var here = Int32List(width + 2);
+    var below = Int32List(width + 2);
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        final value = 16 * greys[y * width + x] + here[x + 1];
+        final black = value < 16 * 128;
+        if (black) image._set(x, y);
+        final error = value - (black ? 0 : 16 * 255);
+        // 7 parts to the right, 3 below left, 1 below right, and the rest
+        // (5, and what the divisions cut off) straight below, so nothing
+        // is lost inside the picture.
+        final right = error * 7 ~/ 16;
+        final belowLeft = error * 3 ~/ 16;
+        final belowRight = error ~/ 16;
+        here[x + 2] += right;
+        below[x] += belowLeft;
+        below[x + 1] += error - right - belowLeft - belowRight;
+        below[x + 2] += belowRight;
+      }
+      final spent = here..fillRange(0, width + 2, 0);
+      here = below;
+      below = spent;
     }
     return image;
   }
@@ -176,6 +273,20 @@ int _rows(int length, int width, int perDot, String name) {
     );
   }
   return length ~/ (width * perDot);
+}
+
+/// The 4 x 4 Bayer matrix, row by row. As the grey gets darker the dots of
+/// a tile turn black from the highest number down to 0.
+const _bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+void _noThreshold(int threshold) {
+  if (threshold != 128) {
+    throw ArgumentError.value(
+      threshold,
+      'threshold',
+      'Has no effect together with a dither',
+    );
+  }
 }
 
 int _byte(int value, int index, String name) {
