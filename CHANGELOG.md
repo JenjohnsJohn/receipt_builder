@@ -1,3 +1,7 @@
+## 0.13.0
+
+- `invert:` on `ReceiptImage.fromLuminance` and `ReceiptImage.fromRgba`: the picture is taken as its negative, for a logo made for a dark ground. With `fromRgba` the colours are turned around and the alpha is kept, so white on transparent prints as a black mark on paper, where it printed as nothing, and white on black no longer prints as a black block. With `fromLuminance` every value `v` counts as `255 - v`. The negative is taken before `threshold:`, a `dither` and `scaleTo:` see the picture. Images made without `invert:` have the dots they had.
+
 ## 0.12.0
 
 - `dither:` on `ReceiptImage.fromLuminance` and `ReceiptImage.fromRgba`, with the new `ReceiptDither`: grey becomes a mix of black and white dots, so a photo or a shaded drawing can be printed. `floydSteinberg` passes what a dot is off to its neighbours and gives scattered dots; `ordered` compares every dot with a 4 x 4 Bayer matrix and gives one of 17 regular patterns. Black stays black and white stays white with both. `none` is the default, and images made without `dither:` have the dots they had.
