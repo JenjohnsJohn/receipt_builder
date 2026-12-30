@@ -160,6 +160,30 @@ void main() {
   print(arrow.rotated().toRows().join('\n'));
   print('');
 
+  // A mark made for a dark page, white on a transparent ground: as it is,
+  // nothing of it would print. `invert:` turns the colours around and
+  // keeps the alpha, so the mark is black and the ground stays paper.
+  const mark = ['..#..', '.###.', '#####', '.###.', '..#..'];
+  final onDark = [
+    for (final row in mark)
+      for (final unit in row.codeUnits) ...[
+        255,
+        255,
+        255,
+        unit == 0x23 ? 255 : 0,
+      ],
+  ];
+  final asItIs = ReceiptImage.fromRgba(onDark, width: 5).toRows();
+  final inverted = ReceiptImage.fromRgba(
+    onDark,
+    width: 5,
+    invert: true,
+  ).toRows();
+  for (var y = 0; y < mark.length; y++) {
+    print('${asItIs[y]}    ${inverted[y]}');
+  }
+  print('');
+
   // A cash sale: the drawer opens first, so the change can be counted
   // while the receipt prints. Text output has no line for it.
   final cash = Receipt(width: 32)
