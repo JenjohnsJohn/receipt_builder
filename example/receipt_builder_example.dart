@@ -160,6 +160,23 @@ void main() {
   print(arrow.rotated().toRows().join('\n'));
   print('');
 
+  // A logo saved with white around it: the white rows are paper fed for
+  // nothing. `trimmed()` takes the white edges off, `margin:` leaves or
+  // gives an edge of that many dots.
+  final framed = ReceiptImage.fromRows([
+    '............',
+    '............',
+    '....###.....',
+    '...#...#....',
+    '...#...#....',
+    '....###.....',
+    '............',
+  ]);
+  print(framed.trimmed().toRows().join('\n'));
+  print('');
+  print(framed.trimmed(margin: 1).toRows().join('\n'));
+  print('');
+
   // A mark made for a dark page, white on a transparent ground: as it is,
   // nothing of it would print. `invert:` turns the colours around and
   // keeps the alpha, so the mark is black and the ground stays paper.
