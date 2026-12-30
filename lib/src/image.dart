@@ -417,6 +417,69 @@ final class ReceiptImage {
     return image;
   }
 
+  /// Whether no dot of the image is black: it would print as white paper,
+  /// [height] rows of it.
+  ///
+  /// For a check after a picture became dots: a logo that is lighter than
+  /// the threshold, or white on a transparent ground without `invert:`,
+  /// comes out like this.
+  bool get isBlank {
+    for (final byte in _bits) {
+      if (byte != 0) return false;
+    }
+    return true;
+  }
+
+  /// This image without the white rows above and below its black dots and
+  /// without the white columns to their left and right, and with [margin]
+  /// white dots on every side of what is left.
+  ///
+  /// For a logo that was saved with a white edge: the rows above and below
+  /// it are paper the printer feeds for nothing, and an edge that is wider
+  /// on one side moves a centred logo off the middle. Only whole rows and
+  /// columns at the edges go; white inside the picture stays, and no dot
+  /// changes. The [margin] is the edge the result has, whatever edge the
+  /// picture had, so `trimmed(margin: 8)` can also make an image larger.
+  ///
+  /// An image without a black dot has no edge to measure from and is given
+  /// back as it is; [isBlank] says so beforehand. This image stays as it
+  /// is, and when it already has exactly the edge asked for, it is given
+  /// back.
+  ///
+  /// Throws a [RangeError] for a negative [margin].
+  ReceiptImage trimmed({int margin = 0}) {
+    RangeError.checkNotNegative(margin, 'margin');
+    var top = -1;
+    var bottom = -1;
+    var left = width;
+    var right = -1;
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        if (!isBlack(x, y)) continue;
+        if (top < 0) top = y;
+        bottom = y;
+        if (x < left) left = x;
+        if (x > right) right = x;
+      }
+    }
+    if (top < 0) return this;
+    final newWidth = right - left + 1 + 2 * margin;
+    final newHeight = bottom - top + 1 + 2 * margin;
+    if (left == margin &&
+        top == margin &&
+        newWidth == width &&
+        newHeight == height) {
+      return this;
+    }
+    final image = ReceiptImage._blank(newWidth, newHeight);
+    for (var y = top; y <= bottom; y++) {
+      for (var x = left; x <= right; x++) {
+        if (isBlack(x, y)) image._set(x - left + margin, y - top + margin);
+      }
+    }
+    return image;
+  }
+
   @override
   String toString() => 'ReceiptImage($width x $height)';
 }
