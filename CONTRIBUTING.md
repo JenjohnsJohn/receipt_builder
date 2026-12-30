@@ -13,9 +13,16 @@ dart pub get
 dart format --output=none --set-exit-if-changed .
 dart analyze --fatal-infos
 dart test
+dart test -p node
+dart test -p node -c dart2wasm
 dart run example/receipt_builder_example.dart
 dart pub publish --dry-run
 ```
+
+The two `-p node` lines run the same tests compiled to JavaScript and to WebAssembly and need
+Node.js 22 or newer. A new test of the image code that expects fixed dots belongs in
+`test/platform_test.dart` if the numbers in it could differ between platforms; its generator and
+its sums stay in the range a JavaScript number keeps exactly.
 
 ## Reporting a problem
 
