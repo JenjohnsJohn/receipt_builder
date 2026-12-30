@@ -42,3 +42,29 @@ jobs:
       # Checks what pub.dev would check, without uploading anything.
       - name: Publish (dry run)
         run: dart pub publish --dry-run
+
+  compiled:
+    name: Test compiled to JavaScript and WebAssembly
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+
+      # WebAssembly with garbage collection needs Node.js 22.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: dart pub get
+
+      # A whole number is a floating-point number here, exact up to 2^53.
+      - name: Test compiled to JavaScript
+        run: dart test -p node
+
+      - name: Test compiled to WebAssembly
+        run: dart test -p node -c dart2wasm
