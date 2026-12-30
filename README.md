@@ -468,7 +468,7 @@ A black disc drawn 48 dots across, with `scaleTo: 16`:
 - The grey values are scaled, not the dots: the threshold or the dither comes after. A black line one dot thin in a picture scaled to a third is a line of light grey, 170 of 255. A threshold of 128 leaves it out, one of 171 or more prints it, and a dither prints some of its dots. Scaling dots that are already black and white could only keep the line or lose it, by where it happens to lie.
 - `width:` stays the width of the picture you pass. `scaleTo:` with that same number changes nothing.
 - A larger number makes the picture larger: its dots are repeated, and mixed where an edge falls inside a dot. For twice the size the printer's own doubling (`size:`) gives the same dots for a quarter of the bytes.
-- The work is in whole numbers, so the dots are the same on every platform. Bilinear and sharper filters are not there; for a photo that needs them, scale with the picture library and leave `scaleTo:` out.
+- The work is in whole numbers, so the dots are the same on every platform: on the Dart VM, compiled to JavaScript and compiled to WebAssembly. A test pins the dots of a set of pictures as numbers, and CI runs it on all three. One limit comes from JavaScript, where a whole number is exact up to 2^53: a picture given to `fromRgba` together with `scaleTo:` stays exact there up to about 138 million dots (width times height). Above that a dot whose grey lies right at the threshold could come out the other way; on the VM and in WebAssembly there is no such limit in sight. Bilinear and sharper filters are not there; for a photo that needs them, scale with the picture library and leave `scaleTo:` out.
 
 ### A picture on its side
 
@@ -699,6 +699,7 @@ dart pub add receipt_builder
 - **A negative is taken from the picture, not from the dots.** The logo that needs it is usually white on a transparent ground. Changing the finished dots over would turn that ground black; turning the colours and keeping the alpha leaves it paper. So `invert:` sits on the two constructors that see the picture, next to `scaleTo:`, and a finished `ReceiptImage` has no such method.
 - **A dither and a threshold do not mix.** With error diffusion a threshold moves single dots but not how dark an area is, and with an ordered dither the matrix is the threshold. An argument that looks like a brightness control and is none would be a trap, so the combination throws, and brightness stays with whoever decoded the picture.
 - **The drawer is part of the job, not a second call.** A sale in cash is one thing for the app: print and open. With the pulse inside the receipt, both travel in one write, in the order they were added, and a job that fails on the way opens no drawer without a receipt. The times are `Duration`s and are checked when the call is made; the printer would silently take a byte that means something else.
+- **The same dots on every platform are tested, not assumed.** The image code uses whole numbers only, but a whole number is not the same thing everywhere: compiled to JavaScript it is a floating-point number, exact up to 2^53, and shifts work on 32 bits. So the tests run three times in CI (Dart VM, JavaScript, WebAssembly), and `test/platform_test.dart` holds the dots of a set of pictures as numbers written down once on the VM, because a test that works its expectation out on the platform it runs on would be wrong together with the code.
 - **Every job starts with a reset** (`ESC @`), so bold or a code page left behind by an earlier job does not leak into this one.
 
 ## Limits
@@ -721,6 +722,8 @@ dart pub get
 dart format --output=none --set-exit-if-changed .
 dart analyze --fatal-infos
 dart test
+dart test -p node                # the same tests compiled to JavaScript
+dart test -p node -c dart2wasm   # and to WebAssembly (Node.js 22 or newer)
 dart run example/receipt_builder_example.dart
 ```
 
