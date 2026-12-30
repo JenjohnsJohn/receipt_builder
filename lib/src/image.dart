@@ -100,6 +100,11 @@ final class ReceiptImage {
   /// the dither sees them, so a thin line becomes lighter and does not
   /// vanish by chance. [width] stays the width of the picture in [pixels].
   ///
+  /// With [invert] the picture is taken as its negative: every value `v`
+  /// counts as `255 - v`, before the threshold, the dither or the scaling
+  /// sees it. For a mark that is drawn light on a dark ground, which would
+  /// otherwise print as a black block with a white mark in it.
+  ///
   /// Throws an [ArgumentError] when [pixels] is empty, is not a whole
   /// number of rows or has a value outside 0 to 255, and a [RangeError]
   /// for a [width] below 1, a [threshold] outside 1 to 255 or a [scaleTo]
@@ -110,6 +115,7 @@ final class ReceiptImage {
     int threshold = 128,
     ReceiptDither dither = ReceiptDither.none,
     int? scaleTo,
+    bool invert = false,
   }) {
     final height = _rows(pixels.length, width, 1, 'pixels');
     RangeError.checkValueInInterval(threshold, 1, 255, 'threshold');
@@ -117,7 +123,7 @@ final class ReceiptImage {
     if (scaleTo != null) {
       final values = Int32List(pixels.length);
       for (var i = 0; i < pixels.length; i++) {
-        values[i] = _byte(pixels[i], i, 'pixels');
+        values[i] = _grey(pixels[i], i, invert);
       }
       return ReceiptImage._scaled(
         values,
@@ -132,13 +138,13 @@ final class ReceiptImage {
     if (dither != ReceiptDither.none) {
       final greys = Uint8List(pixels.length);
       for (var i = 0; i < pixels.length; i++) {
-        greys[i] = _byte(pixels[i], i, 'pixels');
+        greys[i] = _grey(pixels[i], i, invert);
       }
       return ReceiptImage._dithered(greys, width, height, dither);
     }
     final image = ReceiptImage._blank(width, height);
     for (var i = 0; i < pixels.length; i++) {
-      if (_byte(pixels[i], i, 'pixels') < threshold) {
+      if (_grey(pixels[i], i, invert) < threshold) {
         image._set(i % width, i ~/ width);
       }
     }
@@ -166,6 +172,11 @@ final class ReceiptImage {
   /// the grey on paper, so a transparent part of the picture lightens the
   /// dots it shares with a dark one.
   ///
+  /// With [invert] the colours are taken as their negative and the alpha
+  /// as it is: white becomes black, a transparent dot stays paper. For a
+  /// logo that was made for a dark ground, white on transparent or white
+  /// on black, which would otherwise print as nothing or as a black block.
+  ///
   /// Throws an [ArgumentError] when [bytes] is empty, is not a whole
   /// number of rows or has a value outside 0 to 255, and a [RangeError]
   /// for a [width] below 1, a [threshold] outside 1 to 255 or a [scaleTo]
@@ -176,6 +187,7 @@ final class ReceiptImage {
     int threshold = 128,
     ReceiptDither dither = ReceiptDither.none,
     int? scaleTo,
+    bool invert = false,
   }) {
     final height = _rows(bytes.length, width, 4, 'bytes');
     RangeError.checkValueInInterval(threshold, 1, 255, 'threshold');
@@ -192,7 +204,10 @@ final class ReceiptImage {
       final blue = _byte(bytes[i + 2], i + 2, 'bytes');
       final alpha = _byte(bytes[i + 3], i + 3, 'bytes');
       // Thousandths of a grey value, so the weights stay whole numbers.
-      final grey = 299 * red + 587 * green + 114 * blue;
+      // The weights add up to 1000, so 255000 less the grey is the grey
+      // of the colour with every part turned around.
+      final light = 299 * red + 587 * green + 114 * blue;
+      final grey = invert ? 255000 - light : light;
       // Over white paper: alpha parts of the grey, the rest white.
       final onPaper = grey * alpha + 255000 * (255 - alpha);
       final dot = i ~/ 4;
@@ -438,6 +453,13 @@ void _noThreshold(int threshold) {
       'Has no effect together with a dither',
     );
   }
+}
+
+/// The grey value at [index] of the pixels of
+/// [ReceiptImage.fromLuminance], turned around with [invert].
+int _grey(int value, int index, bool invert) {
+  final grey = _byte(value, index, 'pixels');
+  return invert ? 255 - grey : grey;
 }
 
 int _byte(int value, int index, String name) {
