@@ -424,8 +424,8 @@ Text output has a line with the size on paper where the paper has the picture.
 | Constructor | Takes |
 | --- | --- |
 | `ReceiptImage.fromRows(rows)` | One string per row of dots: a space or `.` is white, any other character black. For a mark kept in the source code, and for tests. |
-| `ReceiptImage.fromLuminance(pixels, width:, threshold:, dither:, scaleTo:)` | Grey values from 0 (black) to 255 (white), row by row. A dot is black below `threshold` (default 128), or grey becomes a mix of dots with a `dither`. `scaleTo:` is the width the image gets, in dots. |
-| `ReceiptImage.fromRgba(bytes, width:, threshold:, dither:, scaleTo:)` | Red, green, blue and alpha for every dot, as a picture library hands out a decoded PNG. Colours become grey by the usual weights, and a transparent dot counts as paper. |
+| `ReceiptImage.fromLuminance(pixels, width:, threshold:, dither:, scaleTo:, invert:)` | Grey values from 0 (black) to 255 (white), row by row. A dot is black below `threshold` (default 128), or grey becomes a mix of dots with a `dither`. `scaleTo:` is the width the image gets, in dots. `invert:` takes the picture as its negative. |
+| `ReceiptImage.fromRgba(bytes, width:, threshold:, dither:, scaleTo:, invert:)` | Red, green, blue and alpha for every dot, as a picture library hands out a decoded PNG. Colours become grey by the usual weights, and a transparent dot counts as paper. `invert:` turns the colours around and keeps the alpha. |
 
 `toRows()` gives the dots back as rows of `#` and `.`, to look at what a threshold made of a picture, and `isBlack(x, y)` reads one dot. `rotated()` gives the image turned by a quarter turn, see below.
 
@@ -501,6 +501,29 @@ arrow.rotated().toRows();
 - The image that is turned stays as it is: `rotated` gives a new one, `height` dots wide and `width` rows tall.
 - A quarter turn moves every dot and changes none, so it is done to the finished dots and can be undone by turning back. That is the difference to a new size, which has to work on the grey. With a dither the pattern turns with the picture; dither first and turn after, or turn the grey values yourself, as you like.
 - Other angles are not there: a dot that lands between four dots would have to be guessed.
+
+### A light logo on a dark ground
+
+Many logos exist only in the version made for a dark page: white on a transparent ground, or white on black. On paper the first prints as nothing, because white is white and a transparent dot counts as paper, and the second as a black block with the logo cut out of it. `invert:` takes the picture as its negative:
+
+```dart
+// A decoded PNG, white on transparent, 5 dots across.
+ReceiptImage.fromRgba(bytes, width: 5).toRows();
+ReceiptImage.fromRgba(bytes, width: 5, invert: true).toRows();
+```
+
+```
+.....    ..#..
+.....    .###.
+.....    #####
+.....    .###.
+.....    ..#..
+```
+
+- With `fromRgba` the colours are turned around and the alpha is kept, so the ground stays paper. That is not the same as changing every finished dot over, which would print the mark white inside a black square.
+- With `fromLuminance` every value `v` counts as `255 - v`. There is no alpha there, so a dark ground becomes paper and the light mark black.
+- The negative is taken first: `threshold:`, a `dither` and `scaleTo:` work on the turned values, and the image is the one the negative of the picture would give without `invert:`.
+- It is for marks and line art. The negative of a photo is a negative.
 
 ### Photos and grey
 
@@ -639,6 +662,7 @@ dart pub add receipt_builder
 - **Code content is counted, not escaped.** The commands for QR codes and barcodes carry the length of the content in front of it, so the printer reads exactly that many bytes as content. Barcode content is also checked when it is added: Code 128 takes printable ASCII only, EAN, UPC-A and UPC-E take digits and a correct check digit, Code 39 its own 43 characters, ITF an even number of digits.
 - **An image is moved with white dots, not with the printer's alignment.** Epson's reference for the raster command does not mention the alignment command, and printers that copy the command set differ in such corners. White dots in front of every row are certain to work, and they are the same idea as the spaces in front of a centred line. The price is the width of the paper in dots, which the caller has to know, and a few more bytes per row; in return an image that is too wide is found when it is added.
 - **A picture is scaled as grey, before its dots are chosen.** Dots that are black or white cannot be made smaller without guessing: three columns on one keep a thin line or drop it. Grey values can be averaged, and the threshold or the dither then works on the size that is printed, which is also the only size at which a dither is right. That is why `scaleTo:` sits on the two constructors that take grey or colour and there is no `resize` on a finished `ReceiptImage`.
+- **A negative is taken from the picture, not from the dots.** The logo that needs it is usually white on a transparent ground. Changing the finished dots over would turn that ground black; turning the colours and keeping the alpha leaves it paper. So `invert:` sits on the two constructors that see the picture, next to `scaleTo:`, and a finished `ReceiptImage` has no such method.
 - **A dither and a threshold do not mix.** With error diffusion a threshold moves single dots but not how dark an area is, and with an ordered dither the matrix is the threshold. An argument that looks like a brightness control and is none would be a trap, so the combination throws, and brightness stays with whoever decoded the picture.
 - **The drawer is part of the job, not a second call.** A sale in cash is one thing for the app: print and open. With the pulse inside the receipt, both travel in one write, in the order they were added, and a job that fails on the way opens no drawer without a receipt. The times are `Duration`s and are checked when the call is made; the printer would silently take a byte that means something else.
 - **Every job starts with a reset** (`ESC @`), so bold or a code page left behind by an earlier job does not leak into this one.
