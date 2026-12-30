@@ -1,6 +1,8 @@
 ## 0.13.0
 
 - `invert:` on `ReceiptImage.fromLuminance` and `ReceiptImage.fromRgba`: the picture is taken as its negative, for a logo made for a dark ground. With `fromRgba` the colours are turned around and the alpha is kept, so white on transparent prints as a black mark on paper, where it printed as nothing, and white on black no longer prints as a black block. With `fromLuminance` every value `v` counts as `255 - v`. The negative is taken before `threshold:`, a `dither` and `scaleTo:` see the picture. Images made without `invert:` have the dots they had.
+- `ReceiptImage.trimmed({margin})`: the image without the white rows and columns at its edges, for a logo that was saved with white around it: less paper is fed, and a centred logo is centred by what is black. White inside the picture stays and no dot changes. `margin:` is the white edge the result has on every side, whatever edge the picture had. An image without a black dot comes back as it is, and so does one that already has the edge asked for. A negative `margin:` throws.
+- `ReceiptImage.isBlank`: whether no dot is black, as for a logo that is lighter than the threshold.
 
 ## 0.12.0
 
