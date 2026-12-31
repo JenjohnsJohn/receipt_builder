@@ -256,6 +256,19 @@ void main() {
   final pc737 = greek.toEscPos(charset: ReceiptCharset.pc737, codePage: 14);
   print('${pc737.length} bytes as PC737');
 
+  // Turkish needs PC857. The name of the toastie arrives the way a file
+  // name from macOS or text pasted from a PDF does: its "ş" is an "s" and
+  // the combining cedilla U+0327. It prints as the one letter, in one
+  // column and one byte.
+  final turkish = Receipt(width: 32)
+    ..row('Türk kahvesi', '45,00')
+    ..row('Kas\u0327arlı tost', '120,00')
+    ..rule('─')
+    ..row('TOPLAM TRY', '165,00', bold: true);
+  print(turkish.toText());
+  final pc857 = turkish.toEscPos(charset: ReceiptCharset.pc857, codePage: 13);
+  print('${pc857.length} bytes as PC857');
+
   // What would print as "?": asked before the receipt goes to the printer.
   for (final charset in [ReceiptCharset.windows1252, ReceiptCharset.pc737]) {
     final missing = greek.missing(charset);
