@@ -269,6 +269,22 @@ final bytes = receipt.toEscPos(charset: ReceiptCharset.pc852, codePage: 18);
 
 What a code page does not have is printed as `?`, and that is worth a look before a shop goes live: only Windows-1252 and PC858 have the euro sign, so write `EUR` with the others. PC852 has the Romanian `ş` and `ţ` with a cedilla, not `ș` and `ț` with a comma below. PC866 has `є ї ў` but not the `і` of Ukrainian and Belarusian or the Ukrainian `ґ`. PC737 has `ϊ` and `ϋ` but not `ΐ` and `ΰ`, the two letters that carry an accent as well. PC857 has no `€` here although a later version of the code page puts one at 0xD5: printers differ on that byte, so it is not sent, and the lira sign `₺` is newer than the code page.
 
+### A letter typed as a letter and an accent
+
+Unicode lets a text write `é` as one character or as `e` followed by a combining accent (U+0301), and the two look the same on a screen. The second form reaches an app in file names from macOS, in text pasted from a PDF and from some keyboards. A printer prints one byte as one character, so the accent would be a character of its own: `Cafe?`, one column longer than it looks.
+
+The package puts such a pair together before it counts columns or encodes, wherever the result is a letter of one of the seven code pages (157 letters: the accented Latin letters of Western, Central and Baltic Europe and of Turkish, the Greek vowels with a tonos or dialytika, and `Й Ё Ї Ў`):
+
+```dart
+final receipt = Receipt(width: 16)..row('Cafe\u0301', '2,50');
+
+receipt.toText();                             // Café        2,50
+receipt.missing(ReceiptCharset.windows1252);  // {}
+ReceiptCharset.windows1252.encode('e\u0301'); // [0xE9]
+```
+
+`toText()` shows the whole letter, and `missing` names the whole letter where the chosen code page lacks it (`Z` and U+0307 are `Ż`, missing in Windows-1252). Only a mark that directly follows its letter is taken, and one per letter. A pair that is no letter of a code page stays two characters and the mark prints as `?`, as before: `q` with an accent, the Romanian `s` with a comma below, a Greek vowel with two marks. The content of a QR code, PDF417 symbol or barcode is sent as it is given.
+
 ### Finding what will print as `?`
 
 `missing` says which characters a code page does not have, so a missing letter is found on a screen and not on paper:
@@ -690,6 +706,7 @@ dart pub add receipt_builder
 - **A style covers the text or the paper, never half of each.** Alignment is done with spaces, and a printer underlines and blackens spaces like letters. So the underline is switched on after the spaces in front of a line, and an inverted line is filled to the right edge: the first follows the words, the second is a bar across the paper, and neither stops where the padding happens to end.
 - **Text cannot carry printer commands.** Article names and notes are typed by people. Control characters are replaced with spaces during layout and again with `?` when encoding, so a name containing an escape character cannot reset the printer or cut the paper. There is a test for it.
 - **One byte per character, and `?` for the rest.** Thermal printers print bytes from a code page, not Unicode. The package encodes the code page you choose and prints `?` for a character the chosen code page does not have, so a missing character is visible on paper and never shifts the columns. `missing` names those characters beforehand; it reports and never swaps a letter for a similar one, because whether `Ż` may print as `Z` is the shop's call.
+- **A letter and its accent are put together, and nothing else is normalized.** Text that looks right on a screen should print right, and `e` with a combining accent looks like `é`. So the pairs that are a letter of a code page become that letter during layout, where the columns are counted, and again in `encode` and `missing` for text that comes without a receipt. The table holds those 157 pairs and no more: full Unicode normalization needs data many times the size of this package, and a letter no code page has would print as `?` in either form.
 - **The code page is chosen at the output, not in the receipt.** Layout counts characters and every code page here is one byte per character, so the same `Receipt` can go to two printers with different tables. Only `toEscPos` knows about bytes.
 - **The printer's table is selected only when asked.** The number of a table differs between printer families, so `toEscPos(codePage:)` sends `ESC t n` only when you pass it, and `charset:` never sends it for you. Without it, only ASCII is certain to print as written.
 - **Codes are the one place where the printer aligns.** Text is placed with spaces, but a QR code or barcode is drawn by the printer and its width in dots is not known here. So a code is wrapped in the printer's alignment command (`ESC a`), which is set back to the left right after it; text never depends on it.
