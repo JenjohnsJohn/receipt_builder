@@ -1,3 +1,4 @@
+import 'compose.dart';
 import 'cp1252.dart';
 import 'pc737.dart';
 import 'pc775.dart';
@@ -70,15 +71,23 @@ enum ReceiptCharset {
   ///
   /// A character the code page does not have becomes `?`, and so does a
   /// control character, so text cannot carry printer commands.
-  List<int> encode(String text) => switch (this) {
-    windows1252 => encodeCp1252(text),
-    pc858 => encodePc858(text),
-    pc852 => encodePc852(text),
-    pc866 => encodePc866(text),
-    pc737 => encodePc737(text),
-    pc775 => encodePc775(text),
-    pc857 => encodePc857(text),
-  };
+  ///
+  /// A letter followed by a combining mark is one character where the two
+  /// are a letter of one of the code pages: `e` and U+0301 are encoded as
+  /// `é`, in one byte. A mark that makes no such letter is a character of
+  /// its own and becomes `?`.
+  List<int> encode(String text) {
+    final composed = compose(text);
+    return switch (this) {
+      windows1252 => encodeCp1252(composed),
+      pc858 => encodePc858(composed),
+      pc852 => encodePc852(composed),
+      pc866 => encodePc866(composed),
+      pc737 => encodePc737(composed),
+      pc775 => encodePc775(composed),
+      pc857 => encodePc857(composed),
+    };
+  }
 
   /// The characters of [text] that this code page does not have and that
   /// [encode] therefore turns into `?`, each once, in the order they first
@@ -91,15 +100,18 @@ enum ReceiptCharset {
   /// ReceiptCharset.pc852.missing('Żurek 18,00 €'); // {€}
   /// ```
   ///
-  /// A character is a Unicode code point here, as it is for [encode]: a
-  /// letter written as a base letter and a combining accent is two, and the
-  /// accent is the one listed. Control characters are listed as well, since
-  /// they are encoded as `?` too.
+  /// A character is what [encode] takes as one. A letter and the combining
+  /// mark after it count as the one letter they are where a code page of
+  /// this package has it, and that letter is the one listed when this code
+  /// page lacks it: `o` and U+030B are `ő`, missing in Windows-1252. Any
+  /// other combining mark is a character of its own and is listed alone.
+  /// Control characters are listed as well, since they are encoded as `?`
+  /// too.
   Set<String> missing(String text) {
     const questionMark = 0x3F;
     final checked = <int>{questionMark};
     final missing = <String>{};
-    for (final rune in text.runes) {
+    for (final rune in compose(text).runes) {
       if (!checked.add(rune)) continue;
       final character = String.fromCharCode(rune);
       if (encode(character).single == questionMark) missing.add(character);

@@ -49,8 +49,12 @@ void main() {
       expect(ReceiptCharset.pc858.missing('a😀b'), {'😀'});
     });
 
-    test('a combining accent is listed on its own', () {
-      expect(ReceiptCharset.windows1252.missing('e\u0301'), {'\u0301'});
+    test('a combining accent that makes no letter is listed on its own', () {
+      expect(ReceiptCharset.windows1252.missing('q\u0301'), {'\u0301'});
+    });
+
+    test('a letter and its accent are the letter', () {
+      expect(ReceiptCharset.windows1252.missing('e\u0301'), isEmpty);
     });
 
     test('control characters are listed, as they are encoded as ?', () {
