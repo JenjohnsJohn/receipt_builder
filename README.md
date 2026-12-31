@@ -283,7 +283,7 @@ receipt.missing(ReceiptCharset.windows1252);  // {}
 ReceiptCharset.windows1252.encode('e\u0301'); // [0xE9]
 ```
 
-`toText()` shows the whole letter, and `missing` names the whole letter where the chosen code page lacks it (`Z` and U+0307 are `Ż`, missing in Windows-1252). Only a mark that directly follows its letter is taken, and one per letter. A pair that is no letter of a code page stays two characters and the mark prints as `?`, as before: `q` with an accent, the Romanian `s` with a comma below, a Greek vowel with two marks. The content of a QR code, PDF417 symbol or barcode is sent as it is given.
+`toText()` shows the whole letter, and `missing` names the whole letter where the chosen code page lacks it (`Z` and U+0307 are `Ż`, missing in Windows-1252). Only a mark that directly follows its letter is taken, and one per letter. A pair that is no letter of a code page stays two characters and the mark prints as `?`, as before: `q` with an accent, the Romanian `s` with a comma below, a Greek vowel with two marks. The character of a `fill:` or a `rule` is taken the same way: `rule('e\u0301')` is a line of `é`, one per column; a pair that is no letter is two characters and throws, as any two do. The content of a QR code, PDF417 symbol or barcode is sent as it is given.
 
 ### Finding what will print as `?`
 
