@@ -269,16 +269,13 @@ final class Receipt {
 
   /// Adds a line across the paper made of [character].
   ///
+  /// A letter typed as a letter and its combining mark counts as the one
+  /// letter, as in text.
+  ///
   /// Throws an [ArgumentError] unless [character] is one visible character.
   void rule([String character = '-']) {
-    if (character.length != 1 || sanitize(character).trim().isEmpty) {
-      throw ArgumentError.value(
-        character,
-        'character',
-        'Must be one visible character',
-      );
-    }
-    _items.add(_Lines([character * width], bold: false));
+    final one = oneCharacter(character, 'character');
+    _items.add(_Lines([one * width], bold: false));
   }
 
   /// Adds a QR code with [data] as its content, for example a link to the

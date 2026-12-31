@@ -2,6 +2,7 @@
 
 - A letter typed as a base letter and a combining mark is printed as the letter: `e` followed by U+0301 is `é`, one column and one byte, where it took two columns and printed as `e?`. Text arrives in that form in file names from macOS, pasted from a PDF and from some keyboards. The pair is put together during layout, so `text`, `row` and `columns` count the columns that print and `toText()` shows the whole letter. This covers the 157 letters of the seven code pages that Unicode writes as a letter and one mark: accented Latin letters, the Greek vowels with a tonos or dialytika, and `Й Ё Ї Ў`.
 - `ReceiptCharset.encode` and `ReceiptCharset.missing` take such a pair as one character too. `missing` no longer lists the accent of a letter the code page has, and lists the whole letter where the code page lacks it. Code that relied on `missing('e\u0301')` naming the accent gets an empty set now.
+- The character of `fill:` on `text` and `row` and of `rule` is taken the same way: a letter typed as a letter and its mark is the one letter, repeated once per column. Before, such a character threw as not one visible character. A pair that makes no letter of a code page still throws.
 - Unchanged: a mark that makes no letter of a code page with the letter in front of it is still a character of its own and prints as `?`; a receipt whose text has no combining marks has the lines and bytes it had; the content of QR codes, PDF417 symbols and barcodes is not touched.
 
 ## 0.13.0
