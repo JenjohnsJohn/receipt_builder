@@ -56,6 +56,23 @@ final _control = RegExp(r'[\x00-\x09\x0B-\x1F\x7F]');
 String sanitize(String text) =>
     compose(text.replaceAll('\r\n', '\n').replaceAll(_control, ' '));
 
+/// The one character that [value] is, for a fill or a rule.
+///
+/// A letter typed as a letter and its combining mark is the one letter, as
+/// in text (see [sanitize]), so `e` followed by U+0301 fills a line with
+/// `é`. The character that comes back is the one to repeat: repeating
+/// [value] itself would put two characters into every column.
+///
+/// Throws an [ArgumentError] under [name] unless [value] is one visible
+/// character.
+String oneCharacter(String value, String name) {
+  final character = sanitize(value);
+  if (character.length != 1 || character.trim().isEmpty) {
+    throw ArgumentError.value(value, name, 'Must be one visible character');
+  }
+  return character;
+}
+
 /// Breaks [text] into lines of at most [width] characters.
 ///
 /// Lines break between words, a line break in the text is kept, and runs of
@@ -115,9 +132,7 @@ String alignLine(String line, int width, ReceiptAlign align) {
 ///
 /// Throws an [ArgumentError] when [fill] is not one visible character.
 String fillLine(String line, int width, ReceiptAlign align, String fill) {
-  if (fill.length != 1 || sanitize(fill).trim().isEmpty) {
-    throw ArgumentError.value(fill, 'fill', 'Must be one visible character');
-  }
+  fill = oneCharacter(fill, 'fill');
   final spare = width - line.length;
   if (line.isEmpty || spare <= 0) return line;
   final before = switch (align) {
@@ -172,9 +187,7 @@ List<String> indentLines(List<String> lines, int indent) {
 /// Throws an [ArgumentError] when [right] leaves no column for [left], or
 /// when [fill] is not one visible character.
 List<String> layoutRow(String left, String right, int width, {String? fill}) {
-  if (fill != null && (fill.length != 1 || sanitize(fill).trim().isEmpty)) {
-    throw ArgumentError.value(fill, 'fill', 'Must be one visible character');
-  }
+  if (fill != null) fill = oneCharacter(fill, 'fill');
   final value = sanitize(right).replaceAll('\n', ' ').trim();
   final leftWidth = width - value.length - 1;
   if (leftWidth < 1) {
