@@ -1,3 +1,5 @@
+import 'compose.dart';
+
 /// Where a line of text sits within the width of the paper.
 enum ReceiptAlign {
   /// At the left edge.
@@ -43,12 +45,16 @@ String spread(String line) => line.runes.map(String.fromCharCode).join(' ');
 
 final _control = RegExp(r'[\x00-\x09\x0B-\x1F\x7F]');
 
-/// Replaces control characters, except line breaks, with spaces.
+/// Replaces control characters, except line breaks, with spaces, and puts
+/// a letter and the combining mark after it together into one letter where
+/// a code page has it (see [compose]).
 ///
-/// Product names and notes are typed by people. Without this, a name that
-/// contains an escape character could send a command to the printer.
+/// Product names and notes are typed by people. Without the first, a name
+/// that contains an escape character could send a command to the printer.
+/// Without the second, a name typed as `e` and an accent would take two
+/// columns and print as `e?`.
 String sanitize(String text) =>
-    text.replaceAll('\r\n', '\n').replaceAll(_control, ' ');
+    compose(text.replaceAll('\r\n', '\n').replaceAll(_control, ' '));
 
 /// Breaks [text] into lines of at most [width] characters.
 ///
