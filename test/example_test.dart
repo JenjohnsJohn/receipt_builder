@@ -12,8 +12,10 @@ import 'package:test/test.dart';
 /// combining mark. These tests hold the example to what its comment says
 /// about it. One group holds the first receipt: what the example prints
 /// at its start, the two byte counts, and the receipt the README shows
-/// under "Example". The last holds the three receipts that follow it: the
-/// table, the leaders, and the note and extra under their articles.
+/// under "Example". One holds the three receipts that follow it: the
+/// table, the leaders, and the note and extra under their articles. The
+/// last holds the three with codes the printer draws: the QR code and the
+/// order number, the seven kinds of barcode, and the PDF417 label.
 void main() {
   const examplePath = 'example/receipt_builder_example.dart';
   const cedilla = '\u0327';
@@ -339,6 +341,155 @@ void main() {
         'print(table.toText());',
         'print(led.toText());',
         'print(extras.toText());',
+      ]) {
+        expect(source, contains(call), reason: call);
+      }
+    });
+  });
+
+  group('the codes, the labels and the return label', () {
+    // The three receipts with codes, built here with the calls of the
+    // example. In text a code is one centred line with its content in
+    // brackets; the printer draws it from the bytes.
+    Receipt codes() => Receipt(width: 32)
+      ..text('Your receipt online', align: ReceiptAlign.center)
+      ..qrCode('https://example.com/r/4711')
+      ..feed()
+      ..barcode('ORDER-4711');
+
+    Receipt labels() => Receipt(width: 32)
+      ..barcode('03600029145', type: ReceiptBarcode.upcA)
+      ..barcode('042100005264', type: ReceiptBarcode.upcE)
+      ..barcode('PART-4711', type: ReceiptBarcode.code39)
+      ..barcode('00012345678905', type: ReceiptBarcode.itf)
+      ..barcode('A40156B', type: ReceiptBarcode.codabar)
+      ..barcode('Lot 7/b', type: ReceiptBarcode.code93)
+      ..barcode('2026122100004711', type: ReceiptBarcode.code128C);
+
+    Receipt label() => Receipt(width: 32)
+      ..text('Return label', align: ReceiptAlign.center)
+      ..pdf417('RMA-2026-004711', columns: 3);
+
+    const codesPaper = [
+      '      Your receipt online',
+      '[QR: https://example.com/r/4711]',
+      '',
+      '     [CODE128: ORDER-4711]',
+    ];
+    const labelsPaper = [
+      '     [UPC-A: 036000291452]',
+      '       [UPC-E: 04252614]',
+      '      [CODE39: PART-4711]',
+      '     [ITF: 00012345678905]',
+      '       [CODABAR: A40156B]',
+      '       [CODE93: Lot 7/b]',
+      '  [CODE128: 2026122100004711]',
+    ];
+    const labelPaper = [
+      '          Return label',
+      '   [PDF417: RMA-2026-004711]',
+    ];
+
+    // Where the codes start: after the first receipt (14 lines with the
+    // end of its text) and the table, the leaders and the extras with an
+    // empty line each (9, 6 and 6 lines).
+    const codesAt = 35;
+
+    test('the example prints the three, one after the other', () {
+      final bytes = codes().toEscPos();
+      final expected = [
+        ...codesPaper,
+        '',
+        // The count is printed with a line end of its own after it.
+        '${bytes.length} bytes with a QR code and a barcode',
+        '',
+        ...labelsPaper,
+        '',
+        ...labelPaper,
+        '',
+        // The receipt with the cup comes next.
+        '     [Image: 32 x 24 dots]',
+      ];
+      expect(printed.sublist(codesAt, codesAt + expected.length), expected);
+      expect(printed[codesAt - 1], isEmpty);
+      expect(printed[codesAt - 2], '    + pickles               0.50');
+    });
+
+    test('the package lays them out as the example prints them', () {
+      expect(codes().toLines(), codesPaper);
+      expect(labels().toLines(), labelsPaper);
+      expect(label().toLines(), labelPaper);
+    });
+
+    test('the byte count is 135, and the link is in the bytes', () {
+      final bytes = codes().toEscPos();
+      expect(bytes.length, 135);
+      expect(printed, contains('135 bytes with a QR code and a barcode'));
+      // The content of both codes goes to the printer as it was given.
+      final sent = String.fromCharCodes(bytes);
+      expect(sent, contains('https://example.com/r/4711'));
+      expect(sent, contains('ORDER-4711'));
+      expect(sent, contains('Your receipt online'));
+      // The brackets are for reading only.
+      expect(sent, isNot(contains('[QR:')));
+      expect(sent, isNot(contains('[CODE128:')));
+    });
+
+    test('every code is one centred line with its content in brackets', () {
+      final lines = [
+        ...codes().toLines().skip(1),
+        ...labels().toLines(),
+        ...label().toLines().skip(1),
+      ].where((line) => line.isNotEmpty).toList();
+      expect(lines, hasLength(10));
+      for (final line in lines) {
+        final code = line.trimLeft();
+        expect(code, matches(RegExp(r'^\[[A-Z0-9-]+: .+\]$')), reason: line);
+        // Centred on 32 columns; an odd rest goes to the right, and the
+        // line has no spaces at its end.
+        expect(
+          line.length - code.length,
+          (32 - code.length) ~/ 2,
+          reason: line,
+        );
+      }
+      // The link fills the paper exactly.
+      expect(codes().toLines()[1].length, 32);
+    });
+
+    test('the article numbers are shown as the scanner reads them', () {
+      final lines = labels().toLines();
+      // Eleven digits given, the check digit added.
+      expect(lines[0].trim(), '[UPC-A: 036000291452]');
+      // Twelve digits given, shown in the short form of eight.
+      expect(lines[1].trim(), '[UPC-E: 04252614]');
+      // The other five are shown as they were given.
+      expect(lines[2].trim(), '[CODE39: PART-4711]');
+      expect(lines[3].trim(), '[ITF: 00012345678905]');
+      expect(lines[4].trim(), '[CODABAR: A40156B]');
+      expect(lines[5].trim(), '[CODE93: Lot 7/b]');
+      // Set C is a way to pack digits; the text names the symbology.
+      expect(lines[6].trim(), '[CODE128: 2026122100004711]');
+    });
+
+    test('the example builds them with the calls of this file', () {
+      final source = File(examplePath).readAsStringSync();
+      for (final call in [
+        "..text('Your receipt online', align: ReceiptAlign.center)",
+        "..qrCode('https://example.com/r/4711')",
+        "..barcode('ORDER-4711');",
+        "..barcode('03600029145', type: ReceiptBarcode.upcA)",
+        "..barcode('042100005264', type: ReceiptBarcode.upcE)",
+        "..barcode('PART-4711', type: ReceiptBarcode.code39)",
+        "..barcode('00012345678905', type: ReceiptBarcode.itf)",
+        "..barcode('A40156B', type: ReceiptBarcode.codabar)",
+        "..barcode('Lot 7/b', type: ReceiptBarcode.code93)",
+        "..barcode('2026122100004711', type: ReceiptBarcode.code128C);",
+        "..pdf417('RMA-2026-004711', columns: 3);",
+        'print(codes.toText());',
+        r"print('${codes.toEscPos().length} bytes with a QR code and a barcode\n');",
+        'print(labels.toText());',
+        'print(label.toText());',
       ]) {
         expect(source, contains(call), reason: call);
       }
