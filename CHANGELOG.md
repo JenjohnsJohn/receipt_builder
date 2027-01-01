@@ -1,3 +1,8 @@
+## 0.14.1
+
+- A combining mark without its letter is no longer taken as the character of `fill:` on `text` and `row` or of `rule`, and neither is a character without a width (a zero-width space, a joiner, a direction mark, a variation selector). `rule('\u0301')` gave a line that looked empty on a screen and printed as a line of `?`; it throws now, when it is added, like a space or two characters do. A letter typed as a letter and its mark is still the one letter.
+- Unchanged: in the text of `text`, `row` and `columns` such a character is still a character of its own that takes a column and prints as `?`, and `missing` still names it.
+
 ## 0.14.0
 
 - A letter typed as a base letter and a combining mark is printed as the letter: `e` followed by U+0301 is `é`, one column and one byte, where it took two columns and printed as `e?`. Text arrives in that form in file names from macOS, pasted from a PDF and from some keyboards. The pair is put together during layout, so `text`, `row` and `columns` count the columns that print and `toText()` shows the whole letter. This covers the 157 letters of the seven code pages that Unicode writes as a letter and one mark: accented Latin letters, the Greek vowels with a tonos or dialytika, and `Й Ё Ї Ў`.
