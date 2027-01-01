@@ -56,6 +56,22 @@ final _control = RegExp(r'[\x00-\x09\x0B-\x1F\x7F]');
 String sanitize(String text) =>
     compose(text.replaceAll('\r\n', '\n').replaceAll(_control, ' '));
 
+/// Whether the character with [codeUnit] takes no column of its own on a
+/// screen: a combining mark, which is drawn on the character in front of
+/// it, or a character without a width, such as a zero-width space, a
+/// joiner, a direction mark or a variation selector.
+bool _takesNoColumn(int codeUnit) =>
+    codeUnit >= 0x0300 && codeUnit <= 0x036F || // combining diacritical marks
+    codeUnit >= 0x0483 && codeUnit <= 0x0489 || // Cyrillic combining marks
+    codeUnit >= 0x1AB0 && codeUnit <= 0x1AFF || // marks, extended
+    codeUnit >= 0x1DC0 && codeUnit <= 0x1DFF || // marks, supplement
+    codeUnit >= 0x200B && codeUnit <= 0x200F || // zero width, direction
+    codeUnit >= 0x202A && codeUnit <= 0x202E || // direction of a run
+    codeUnit >= 0x2060 && codeUnit <= 0x2064 || // word joiner, invisible signs
+    codeUnit >= 0x20D0 && codeUnit <= 0x20FF || // marks for symbols
+    codeUnit >= 0xFE00 && codeUnit <= 0xFE0F || // variation selectors
+    codeUnit >= 0xFE20 && codeUnit <= 0xFE2F; // half marks
+
 /// The one character that [value] is, for a fill or a rule.
 ///
 /// A letter typed as a letter and its combining mark is the one letter, as
@@ -63,11 +79,18 @@ String sanitize(String text) =>
 /// `é`. The character that comes back is the one to repeat: repeating
 /// [value] itself would put two characters into every column.
 ///
+/// A combining mark without its letter and a character without a width are
+/// not visible characters: a line of them is empty on a screen, or sits on
+/// the character in front of it, and prints as a line of `?`, because no
+/// code page has them.
+///
 /// Throws an [ArgumentError] under [name] unless [value] is one visible
 /// character.
 String oneCharacter(String value, String name) {
   final character = sanitize(value);
-  if (character.length != 1 || character.trim().isEmpty) {
+  if (character.length != 1 ||
+      character.trim().isEmpty ||
+      _takesNoColumn(character.codeUnitAt(0))) {
     throw ArgumentError.value(value, name, 'Must be one visible character');
   }
   return character;
