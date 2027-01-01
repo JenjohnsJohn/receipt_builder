@@ -10,9 +10,10 @@ import 'package:test/test.dart';
 ///
 /// The Turkish receipt of the example has a name typed as a letter and a
 /// combining mark. These tests hold the example to what its comment says
-/// about it. The last group holds the first receipt: what the example
-/// prints at its start, the two byte counts, and the receipt the README
-/// shows under "Example".
+/// about it. One group holds the first receipt: what the example prints
+/// at its start, the two byte counts, and the receipt the README shows
+/// under "Example". The last holds the three receipts that follow it: the
+/// table, the leaders, and the note and extra under their articles.
 void main() {
   const examplePath = 'example/receipt_builder_example.dart';
   const cedilla = '\u0327';
@@ -195,6 +196,152 @@ void main() {
       // The block leaves out the empty lines the paper is fed at the end.
       final text = shown.toText().replaceFirst(RegExp(r'\n+$'), '');
       expect(paper, '\n$text\n');
+    });
+  });
+
+  group('the table, the leaders and the extras', () {
+    // The three receipts the example prints after the first one, built
+    // here with the calls of the example.
+    const right = ReceiptAlign.right;
+    List<ReceiptColumn> line(String qty, String name, String each, String sum) {
+      return [
+        ReceiptColumn(qty, width: 3, align: right),
+        ReceiptColumn(name),
+        ReceiptColumn(each, width: 6, align: right),
+        ReceiptColumn(sum, width: 7, align: right),
+      ];
+    }
+
+    Receipt table() => Receipt(width: 32)
+      ..columns(line('Qty', 'Article', 'Each', 'EUR'), bold: true)
+      ..rule()
+      ..columns(line('2', 'Flat white', '3.50', '7.00'))
+      ..columns(line('1', 'Cheese toastie with pickles', '6.50', '6.50'))
+      ..rule()
+      ..columns(
+        const [
+          ReceiptColumn('TOTAL'),
+          ReceiptColumn('13.50', width: 6, align: right),
+        ],
+        bold: true,
+        size: ReceiptSize.large,
+      );
+
+    Receipt led() => Receipt(width: 42)
+      ..text('YOUR ORDER', align: ReceiptAlign.center, fill: '-')
+      ..row('2 x Flat white', '7.00', fill: '.')
+      ..row('1 x Cheese toastie with pickles', '6.50', fill: '.')
+      ..rule()
+      ..row('TOTAL', '13.50', bold: true);
+
+    Receipt extras() => Receipt(width: 32)
+      ..row('1 x Flat white', '3.50')
+      ..text('with oat milk, an extra shot and not too hot, please', indent: 4)
+      ..row('1 x Cheese toastie', '6.50')
+      ..row('+ pickles', '0.50', indent: 4);
+
+    const tablePaper = [
+      'Qty Article         Each     EUR',
+      '--------------------------------',
+      '  2 Flat white      3.50    7.00',
+      '  1 Cheese          6.50    6.50',
+      '    toastie with',
+      '    pickles',
+      '--------------------------------',
+      'T O T A L             1 3 . 5 0',
+    ];
+    const ledPaper = [
+      '--------------- YOUR ORDER ---------------',
+      '2 x Flat white ...................... 7.00',
+      '1 x Cheese toastie with pickles ..... 6.50',
+      '------------------------------------------',
+      'TOTAL                                13.50',
+    ];
+    const extrasPaper = [
+      '1 x Flat white              3.50',
+      '    with oat milk, an extra shot',
+      '    and not too hot, please',
+      '1 x Cheese toastie          6.50',
+      '    + pickles               0.50',
+    ];
+
+    // Where the table starts: after the first receipt's 13 lines and the
+    // line that ends its text.
+    const tableAt = 14;
+
+    test('the example prints the three, one after the other', () {
+      // Every receipt is printed with `print(toText())`, so an empty line
+      // follows its last one.
+      final expected = [
+        ...tablePaper,
+        '',
+        ...ledPaper,
+        '',
+        ...extrasPaper,
+        '',
+        // The receipt with the QR code comes next.
+        '      Your receipt online',
+      ];
+      expect(printed.sublist(tableAt, tableAt + expected.length), expected);
+    });
+
+    test('the package lays them out as the example prints them', () {
+      expect(table().toLines(), tablePaper);
+      expect(led().toLines(), ledPaper);
+      expect(extras().toLines(), extrasPaper);
+    });
+
+    test('the long article wraps inside its own column', () {
+      final lines = table().toLines();
+      // Three columns for the quantity and a space, then 13 for the name.
+      expect(lines[3].substring(4, 17), 'Cheese       ');
+      expect(lines[4], '    toastie with');
+      expect(lines[5], '    pickles');
+      // The prices stand on the first line of the article only.
+      expect(lines[3], endsWith('6.50    6.50'));
+    });
+
+    test('the leaders end one space before the price', () {
+      final lines = led().toLines();
+      for (final line in lines) {
+        expect(line.length, 42, reason: line);
+      }
+      expect(lines[1], matches(RegExp(r'^2 x Flat white \.+ 7\.00$')));
+      expect(
+        lines[2],
+        matches(RegExp(r'^1 x Cheese toastie with pickles \.+ 6\.50$')),
+      );
+      // The heading has the same number of dashes on both sides.
+      expect(lines[0], '${'-' * 15} YOUR ORDER ${'-' * 15}');
+    });
+
+    test('the note and the extra start four characters in', () {
+      final lines = extras().toLines();
+      expect(lines[1], startsWith('    with'));
+      expect(lines[2], startsWith('    and'));
+      expect(lines[4], startsWith('    + pickles'));
+      // The price of the extra ends at the right edge, as the others do.
+      expect(lines[4].length, 32);
+      expect(lines[4], endsWith(' 0.50'));
+      expect(lines[0].length, 32);
+    });
+
+    test('the example builds them with the calls of this file', () {
+      final source = File(examplePath).readAsStringSync();
+      for (final call in [
+        "..columns(line('Qty', 'Article', 'Each', 'EUR'), bold: true)",
+        "..columns(line('1', 'Cheese toastie with pickles', '6.50', '6.50'))",
+        "ReceiptColumn('13.50', width: 6, align: right),",
+        "..text('YOUR ORDER', align: ReceiptAlign.center, fill: '-')",
+        "..row('1 x Cheese toastie with pickles', '6.50', fill: '.')",
+        "..text('with oat milk, an extra shot and not too hot, please', indent: 4)",
+        "..row('+ pickles', '0.50', indent: 4);",
+        'print(table.toText());',
+        'print(led.toText());',
+        'print(extras.toText());',
+      ]) {
+        expect(source, contains(call), reason: call);
+      }
     });
   });
 }
