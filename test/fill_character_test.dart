@@ -33,6 +33,42 @@ const _notOne = [
   '\u0301e',
 ];
 
+/// Combining marks on their own: the thirteen the package puts together
+/// with a letter, and one from each other block of marks.
+const _marks = [
+  '\u0300', '\u0301', '\u0302', '\u0303', '\u0304', '\u0306', '\u0307', //
+  '\u0308', '\u030A', '\u030B', '\u030C', '\u0327', '\u0328',
+  '\u0323', // dot below, in no pair
+  '\u036F', // the last of the block
+  '\u0483', '\u0489', // Cyrillic
+  '\u1AB0', '\u1DC0', '\u1DFF',
+  '\u20D0', '\u20DD', // a circle around the character in front
+  '\uFE20', '\uFE2F',
+];
+
+/// Characters that take no column on a screen.
+const _noWidth = [
+  '\u200B', // zero width space
+  '\u200C', '\u200D', // non-joiner, joiner
+  '\u200E', '\u200F', // direction marks
+  '\u202A', '\u202E',
+  '\u2060', // word joiner
+  '\u2064',
+  '\uFE00', '\uFE0F', // variation selectors
+];
+
+/// The characters right before and after the ranges that are refused.
+const _beside = [
+  '\u02FF', '\u0370', //
+  '\u0482', '\u048A',
+  '\u1AAD', '\u1B05',
+  '\u1DBF', '\u1E00',
+  '\u2010', // a hyphen, after the direction marks
+  '\u2030', // per mille, after the direction of a run
+  '\u20AC', '\u2100', // the euro sign in front of the marks for symbols
+  '\uFE10', '\uFE30',
+];
+
 void main() {
   group('oneCharacter', () {
     test('gives a character back as it is', () {
@@ -76,8 +112,44 @@ void main() {
       }
     });
 
-    test('a mark alone is one character, as before', () {
-      expect(oneCharacter('\u0301', 'fill'), '\u0301');
+    test('throws for a mark without its letter', () {
+      for (final mark in _marks) {
+        expect(
+          () => oneCharacter(mark, 'fill'),
+          throwsA(
+            isA<ArgumentError>()
+                .having((e) => e.name, 'name', 'fill')
+                .having((e) => e.invalidValue, 'value', mark),
+          ),
+          reason: mark.codeUnitAt(0).toRadixString(16),
+        );
+      }
+    });
+
+    test('throws for a character without a width', () {
+      for (final character in _noWidth) {
+        expect(
+          () => oneCharacter(character, 'fill'),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.invalidValue,
+              'value',
+              character,
+            ),
+          ),
+          reason: character.codeUnitAt(0).toRadixString(16),
+        );
+      }
+    });
+
+    test('takes the characters next to those it refuses', () {
+      for (final character in _beside) {
+        expect(
+          oneCharacter(character, 'fill'),
+          character,
+          reason: character.codeUnitAt(0).toRadixString(16),
+        );
+      }
     });
   });
 
@@ -171,6 +243,45 @@ void main() {
         );
       }
       expect(receipt.toLines(), isEmpty);
+    });
+
+    test('a rule of a mark or of no width is refused and adds nothing', () {
+      final receipt = Receipt(width: 12);
+      for (final character in [..._marks, ..._noWidth]) {
+        expect(
+          () => receipt.rule(character),
+          throwsA(
+            isA<ArgumentError>()
+                .having((e) => e.name, 'name', 'character')
+                .having((e) => e.invalidValue, 'value', character),
+          ),
+          reason: character.codeUnitAt(0).toRadixString(16),
+        );
+      }
+      expect(receipt.toLines(), isEmpty);
+      expect(receipt.toEscPos(), Receipt(width: 12).toEscPos());
+    });
+
+    test('a fill of a mark or of no width is refused and adds nothing', () {
+      final receipt = Receipt(width: 24);
+      final named = throwsA(
+        isA<ArgumentError>().having((e) => e.name, 'name', 'fill'),
+      );
+      for (final fill in [..._marks, ..._noWidth]) {
+        expect(() => receipt.text('CAFÉ', fill: fill), named);
+        expect(() => receipt.row('Tea', '2.50', fill: fill), named);
+      }
+      expect(receipt.toLines(), isEmpty);
+    });
+
+    test('a mark without its letter is still a character of a text', () {
+      final receipt = Receipt(width: 12)
+        ..text('q\u0301')
+        ..row('\u0301', '2.50');
+      expect(receipt.toLines(), ['q\u0301', '\u0301       2.50']);
+      expect(receipt.missing(ReceiptCharset.windows1252), {'\u0301'});
+      final bytes = receipt.toEscPos(charset: ReceiptCharset.windows1252);
+      expect(bytes.where((byte) => byte == 0x3F), hasLength(2));
     });
 
     test('text and row take the fill like the letter', () {
