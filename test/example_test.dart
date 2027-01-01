@@ -14,8 +14,11 @@ import 'package:test/test.dart';
 /// at its start, the two byte counts, and the receipt the README shows
 /// under "Example". One holds the three receipts that follow it: the
 /// table, the leaders, and the note and extra under their articles. The
-/// last holds the three with codes the printer draws: the QR code and the
-/// order number, the seven kinds of barcode, and the PDF417 label.
+/// Another holds the three with codes the printer draws: the QR code and
+/// the order number, the seven kinds of barcode, and the PDF417 label. The
+/// last holds the pictures: the cup above the name of the shop with its
+/// byte count, and the rows of dots the example prints for a dither, a
+/// scaled disc, a turned arrow, a trimmed logo and an inverted mark.
 void main() {
   const examplePath = 'example/receipt_builder_example.dart';
   const cedilla = '\u0327';
@@ -492,6 +495,318 @@ void main() {
         'print(label.toText());',
       ]) {
         expect(source, contains(call), reason: call);
+      }
+    });
+  });
+
+  group('the cup and the pictures', () {
+    // The pictures of the example, built here with its calls. In text an
+    // image is one centred line with its size; the example prints the
+    // others as rows of `#` and `.`, one character per dot.
+    ReceiptImage cup() => ReceiptImage.fromRows([
+      '....#...#...#...',
+      '...#...#...#....',
+      '....#...#...#...',
+      '................',
+      '.############...',
+      '.############.#.',
+      '.############..#',
+      '.############..#',
+      '.############.#.',
+      '..##########....',
+      '...########.....',
+      '################',
+    ]);
+
+    Receipt branded() => Receipt(width: 32)
+      ..image(
+        cup(),
+        align: ReceiptAlign.center,
+        size: ReceiptSize.large,
+        paperDots: 384,
+      )
+      ..text('CORNER CAFE', align: ReceiptAlign.center, bold: true);
+
+    List<int> ramp() => [
+      for (var y = 0; y < 4; y++)
+        for (var x = 0; x < 32; x++) x * 255 ~/ 31,
+    ];
+
+    List<int> disc() => [
+      for (var y = 0; y < 48; y++)
+        for (var x = 0; x < 48; x++)
+          (2 * x - 47) * (2 * x - 47) + (2 * y - 47) * (2 * y - 47) <= 47 * 47
+              ? 0
+              : 255,
+    ];
+
+    ReceiptImage arrow() => ReceiptImage.fromRows([
+      '....#...',
+      '.....#..',
+      '########',
+      '.....#..',
+      '....#...',
+    ]);
+
+    ReceiptImage framed() => ReceiptImage.fromRows([
+      '............',
+      '............',
+      '....###.....',
+      '...#...#....',
+      '...#...#....',
+      '....###.....',
+      '............',
+    ]);
+
+    const mark = ['..#..', '.###.', '#####', '.###.', '..#..'];
+    List<int> onDark() => [
+      for (final row in mark)
+        for (final unit in row.codeUnits) ...[
+          255,
+          255,
+          255,
+          unit == 0x23 ? 255 : 0,
+        ],
+    ];
+
+    const brandedPaper = [
+      '     [Image: 32 x 24 dots]',
+      '          CORNER CAFE',
+    ];
+    const scattered = [
+      '##########.##.#.#.#..#..........',
+      '######.#.##.##.#.#.#...#.#......',
+      '#########.##.#.#.#..#.#.........',
+      '####.##.##.##.#.#.#..#...#..#...',
+    ];
+    const regular = [
+      '####.#.#.#.#.#.#...#............',
+      '#########.###.#.#.#.#.#.#.#.....',
+      '######.#.#.#.#.#.#...#..........',
+      '###########.###.#.#.#.#.#.#.#...',
+    ];
+    const smallDisc = [
+      '......####......',
+      '....########....',
+      '..############..',
+      '..############..',
+      '.##############.',
+      '.##############.',
+      '################',
+      '################',
+      '################',
+      '################',
+      '.##############.',
+      '.##############.',
+      '..############..',
+      '..############..',
+      '....########....',
+      '......####......',
+    ];
+    const turned = [
+      '..#..',
+      '..#..',
+      '..#..',
+      '..#..',
+      '#.#.#',
+      '.###.',
+      '..#..',
+      '..#..',
+    ];
+    const trimmed = ['.###.', '#...#', '#...#', '.###.'];
+    const withMargin = [
+      '.......',
+      '..###..',
+      '.#...#.',
+      '.#...#.',
+      '..###..',
+      '.......',
+    ];
+    const sideBySide = [
+      '.....    ..#..',
+      '.....    .###.',
+      '.....    #####',
+      '.....    .###.',
+      '.....    ..#..',
+    ];
+
+    // Where the cup starts: after the codes (8 lines with the count and
+    // the empty lines), the labels and the return label with an empty
+    // line each (8 and 3 lines).
+    const cupAt = 53;
+
+    test('the example prints them, one after the other', () {
+      final bytes = branded().toEscPos();
+      final expected = [
+        ...brandedPaper,
+        '',
+        // The count is printed with a line end of its own after it.
+        '${bytes.length} bytes with the cup',
+        '',
+        ...scattered,
+        '',
+        ...regular,
+        '',
+        ...smallDisc,
+        '',
+        ...turned,
+        '',
+        ...trimmed,
+        '',
+        ...withMargin,
+        '',
+        ...sideBySide,
+        '',
+        // The cash receipt comes next.
+        'TOTAL EUR                  13.50',
+      ];
+      expect(printed.sublist(cupAt, cupAt + expected.length), expected);
+      expect(printed[cupAt - 1], isEmpty);
+      expect(printed[cupAt - 2], '   [PDF417: RMA-2026-004711]');
+    });
+
+    test('the package makes them as the example prints them', () {
+      expect(branded().toLines(), brandedPaper);
+      expect(
+        ReceiptImage.fromLuminance(
+          ramp(),
+          width: 32,
+          dither: ReceiptDither.floydSteinberg,
+        ).toRows(),
+        scattered,
+      );
+      expect(
+        ReceiptImage.fromLuminance(
+          ramp(),
+          width: 32,
+          dither: ReceiptDither.ordered,
+        ).toRows(),
+        regular,
+      );
+      expect(
+        ReceiptImage.fromLuminance(disc(), width: 48, scaleTo: 16).toRows(),
+        smallDisc,
+      );
+      expect(arrow().rotated().toRows(), turned);
+      expect(framed().trimmed().toRows(), trimmed);
+      expect(framed().trimmed(margin: 1).toRows(), withMargin);
+      final asItIs = ReceiptImage.fromRgba(onDark(), width: 5).toRows();
+      final inverted = ReceiptImage.fromRgba(
+        onDark(),
+        width: 5,
+        invert: true,
+      ).toRows();
+      expect([
+        for (var y = 0; y < mark.length; y++) '${asItIs[y]}    ${inverted[y]}',
+      ], sideBySide);
+    });
+
+    test('the byte count is 194, and the cup is sent at its own size', () {
+      final bytes = branded().toEscPos();
+      expect(bytes.length, 194);
+      expect(printed, contains('194 bytes with the cup'));
+      // The line says the size on paper: the printer doubles the 16 x 12
+      // dots the image has.
+      expect(cup().width, 16);
+      expect(cup().height, 12);
+      expect(branded().toLines().first.trim(), '[Image: 32 x 24 dots]');
+      // The name of the shop is in the bytes; the line with the size is
+      // for reading only.
+      final sent = String.fromCharCodes(bytes);
+      expect(sent, contains('CORNER CAFE'));
+      expect(sent, isNot(contains('[Image:')));
+    });
+
+    test('both dithers go from black to white, each in its own way', () {
+      for (final rows in [scattered, regular]) {
+        expect(rows, hasLength(4));
+        for (final row in rows) {
+          expect(row.length, 32, reason: row);
+          // Black at the dark end of the ramp, paper at the light end.
+          expect(row, startsWith('####'), reason: row);
+          expect(row, endsWith('...'), reason: row);
+        }
+      }
+      expect(scattered, isNot(regular));
+      // The ordered dither repeats: the ramp is the same in every row, so
+      // rows a matrix apart would be equal. Four rows are one matrix.
+      expect(regular.toSet(), hasLength(4));
+    });
+
+    test('the small disc is round: the same from every side', () {
+      expect(smallDisc, hasLength(16));
+      expect(smallDisc.reversed.toList(), smallDisc);
+      for (final row in smallDisc) {
+        expect(row.length, 16, reason: row);
+        expect(row.split('').reversed.join(), row, reason: row);
+      }
+      // A quarter turn leaves it as it is.
+      final small = ReceiptImage.fromLuminance(disc(), width: 48, scaleTo: 16);
+      expect(small.rotated().toRows(), smallDisc);
+    });
+
+    test('the turned arrow points down and has the dots it had', () {
+      int dots(List<String> rows) => rows.join().split('#').length - 1;
+      expect(arrow().rotated().width, arrow().height);
+      expect(arrow().rotated().height, arrow().width);
+      expect(dots(turned), dots(arrow().toRows()));
+      // The shaft runs down the middle, the head is at the lower end.
+      for (final row in turned) {
+        expect(row[2], '#', reason: row);
+      }
+      expect(turned[4], '#.#.#');
+    });
+
+    test('trimming takes the white edge off and changes no dot', () {
+      int dots(List<String> rows) => rows.join().split('#').length - 1;
+      expect(dots(trimmed), dots(framed().toRows()));
+      expect(dots(withMargin), dots(trimmed));
+      // The margin is one white dot on every side of the trimmed picture.
+      expect(withMargin.first, '.' * 7);
+      expect(withMargin.last, '.' * 7);
+      expect([
+        for (final row in withMargin.sublist(1, 5)) row.substring(1, 6),
+      ], trimmed);
+      expect(framed().isBlank, isFalse);
+    });
+
+    test('as it is the mark prints nothing, inverted it is the mark', () {
+      final asItIs = ReceiptImage.fromRgba(onDark(), width: 5);
+      expect(asItIs.isBlank, isTrue);
+      expect(
+        ReceiptImage.fromRgba(onDark(), width: 5, invert: true).toRows(),
+        mark,
+      );
+    });
+
+    test('the example builds them with the calls of this file', () {
+      final source = File(examplePath).readAsStringSync();
+      for (final call in [
+        'paperDots: 384,',
+        "..text('CORNER CAFE', align: ReceiptAlign.center, bold: true);",
+        'print(branded.toText());',
+        r"print('${branded.toEscPos().length} bytes with the cup\n');",
+        'for (var x = 0; x < 32; x++) x * 255 ~/ 31,',
+        'for (final dither in [ReceiptDither.floydSteinberg, ReceiptDither.ordered]) {',
+        'ReceiptImage.fromLuminance(ramp, width: 32, dither: dither);',
+        'ReceiptImage.fromLuminance(disc, width: 48, scaleTo: 16);',
+        "print(arrow.rotated().toRows().join('\\n'));",
+        "print(framed.trimmed().toRows().join('\\n'));",
+        "print(framed.trimmed(margin: 1).toRows().join('\\n'));",
+        "const mark = ['..#..', '.###.', '#####', '.###.', '..#..'];",
+        'invert: true,',
+        r"print('${asItIs[y]}    ${inverted[y]}');",
+      ]) {
+        expect(source, contains(call), reason: call);
+      }
+      // The rows of the cup, the arrow and the framed logo are the ones
+      // of this file.
+      for (final row in [
+        ...cup().toRows(),
+        ...arrow().toRows(),
+        ...framed().toRows(),
+      ]) {
+        expect(source, contains("'$row',"), reason: row);
       }
     });
   });
