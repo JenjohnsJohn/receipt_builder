@@ -11,18 +11,19 @@ import 'pc866.dart';
 ///
 /// A thermal printer prints one byte as one character and has a table per
 /// code page that says which. Pick the one your printer has, and pass its
-/// number on that printer as `codePage` to `Receipt.toEscPos`.
+/// number on that printer as `codePage` to `Receipt.toEscPos`; on an
+/// Epson-compatible printer that number is [epsonTable].
 enum ReceiptCharset {
   /// Windows-1252: Western European letters, the euro sign and typographic
   /// punctuation such as `…` and `–`. Table 16 on Epson-compatible printers.
-  windows1252,
+  windows1252(16),
 
   /// PC858: Western European letters, the euro sign and the box-drawing
   /// characters of the DOS code pages (`─ │ ┌ ═ █`). Table 19 on
   /// Epson-compatible printers.
   ///
   /// Many low-cost printers have this table and no Windows-1252.
-  pc858,
+  pc858(19),
 
   /// PC852: the Latin letters of Central Europe (Polish, Czech, Slovak,
   /// Hungarian, Croatian, Slovenian, Romanian with `ş` and `ţ`) and
@@ -30,7 +31,7 @@ enum ReceiptCharset {
   ///
   /// It has `ä ö ü ß` as well, but no euro sign: `€` is printed as `?`, so
   /// write the currency as `EUR`.
-  pc852,
+  pc852(18),
 
   /// PC866: Cyrillic for Russian and Bulgarian, with `Ё Є Ї Ў`, `№` and
   /// box-drawing characters. Table 17 on Epson-compatible printers.
@@ -38,7 +39,7 @@ enum ReceiptCharset {
   /// The Ukrainian and Belarusian `і` and the Ukrainian `ґ` are not in the
   /// code page and are printed as `?`. It has no euro sign and no accented
   /// Latin letters.
-  pc866,
+  pc866(17),
 
   /// PC737: Greek, capital and small letters, with the accented vowels
   /// (`ά έ ή ί ό ύ ώ`), `ϊ ϋ Ϊ Ϋ`, the final sigma `ς` and box-drawing
@@ -47,7 +48,7 @@ enum ReceiptCharset {
   /// `ΐ` and `ΰ`, the two letters with both marks, are not in the code page
   /// and are printed as `?`. It has no euro sign and no accented Latin
   /// letters.
-  pc737,
+  pc737(14),
 
   /// PC775: the letters of Lithuanian, Latvian and Estonian
   /// (`ą č ę ė į š ų ū ž`, `ā ē ģ ī ķ ļ ņ`, `õ ä ö ü`) and box-drawing
@@ -56,7 +57,7 @@ enum ReceiptCharset {
   ///
   /// It has the Polish letters and `ß` as well, but no euro sign: `€` is
   /// printed as `?`, so write the currency as `EUR`.
-  pc775,
+  pc775(33),
 
   /// PC857: Turkish (`ç ğ ı İ ö ş ü` and their capitals) with the Western
   /// European letters of PC850 and box-drawing characters. Table 13 on
@@ -65,7 +66,26 @@ enum ReceiptCharset {
   /// It has `ä ö ü ß` as well. `€` is printed as `?`: the first version of
   /// the code page has no euro sign and printers differ on the later one, so
   /// write the currency as `EUR` or `TL`. `₺` is not in the code page either.
-  pc857;
+  pc857(13);
+
+  const ReceiptCharset(this.epsonTable);
+
+  /// The number of this code page's table on Epson-compatible printers,
+  /// the one the doc comment of each value names: pass it as `codePage` to
+  /// `Receipt.toEscPos`, so that the bytes and the table cannot drift
+  /// apart.
+  ///
+  /// ```dart
+  /// const charset = ReceiptCharset.pc852;
+  /// receipt.toEscPos(charset: charset, codePage: charset.epsonTable);
+  /// ```
+  ///
+  /// It is the number of Epson's command reference for `ESC t`, which
+  /// most printers that speak ESC/POS follow. A printer of another family
+  /// can have the code page under another number or not at all: its manual
+  /// or its self-test page says which. Nothing is sent from this number
+  /// unless you pass it.
+  final int epsonTable;
 
   /// The bytes of [text] in this code page, one per character.
   ///
