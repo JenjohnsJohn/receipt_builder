@@ -1,3 +1,8 @@
+## 0.15.0
+
+- `ReceiptCharset.epsonTable`: the number of a code page's table on Epson-compatible printers (13 for PC857, 14 for PC737, 16 for Windows-1252, 17 for PC866, 18 for PC852, 19 for PC858, 33 for PC775), to pass as `codePage`: `receipt.toEscPos(charset: charset, codePage: charset.epsonTable)`. The code page and its table number are then written once, where they were two arguments that had to agree. The numbers were in the doc comments and the README before; a test now holds those to the getter.
+- Unchanged: `toEscPos` selects a table only when `codePage` is passed, and any number from 0 to 255 is still taken, for a printer that has the code page under another number. No receipt has other bytes than before.
+
 ## 0.14.1
 
 - A combining mark without its letter is no longer taken as the character of `fill:` on `text` and `row` or of `rule`, and neither is a character without a width (a zero-width space, a joiner, a direction mark, a variation selector). `rule('\u0301')` gave a line that looked empty on a screen and printed as a line of `?`; it throws now, when it is added, like a space or two characters do. A letter typed as a letter and its mark is still the one letter.
