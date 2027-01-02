@@ -237,9 +237,10 @@ The two cannot be combined: a printer does not underline inverted text, so askin
 A thermal printer prints bytes from a code page, not Unicode. `toEscPos` encodes Windows-1252 by default; pass `charset:` for a printer that has no such table, or for text Windows-1252 cannot hold. Many low-cost models have PC858 instead.
 
 ```dart
+const charset = ReceiptCharset.pc858;
 final bytes = receipt.toEscPos(
-  charset: ReceiptCharset.pc858,
-  codePage: 19, // the number of the PC858 table on Epson-compatible printers
+  charset: charset,
+  codePage: charset.epsonTable, // 19, the PC858 table on Epson-compatible printers
 );
 ```
 
@@ -253,7 +254,7 @@ final bytes = receipt.toEscPos(
 | `pc775` | Lithuanian, Latvian and Estonian letters (`ą č ę ė į š ų ū ž`, `ā ē ģ ī ķ ļ ņ`, `õ ä ö ü`), Polish letters, `ß`, box-drawing characters; no `€` | 33 (listed as WPC775) |
 | `pc857` | Turkish letters (`ç ğ ı İ ö ş ü`), the Western European letters of PC850, `ß`, box-drawing characters; no `€`, no `₺` | 13 |
 
-`charset` says how the text becomes bytes and `codePage` tells the printer which table to print them with. The two belong together: the bytes of one code page printed with the table of another give wrong letters, with every column still in place. The table numbers are the printer's, so check them in its manual or on its self-test page.
+`charset` says how the text becomes bytes and `codePage` tells the printer which table to print them with. The two belong together: the bytes of one code page printed with the table of another give wrong letters, with every column still in place. `epsonTable` is the number in the last column, so that the two are written once and cannot drift apart. It is the number of Epson's command reference, which most ESC/POS printers follow; a printer of another family can have the code page under another number, so check its manual or its self-test page and pass that number as `codePage` instead.
 
 With the PC code pages a rule can be a solid line: `receipt.rule('─')`.
 
@@ -710,7 +711,7 @@ dart pub add receipt_builder
 - **One byte per character, and `?` for the rest.** Thermal printers print bytes from a code page, not Unicode. The package encodes the code page you choose and prints `?` for a character the chosen code page does not have, so a missing character is visible on paper and never shifts the columns. `missing` names those characters beforehand; it reports and never swaps a letter for a similar one, because whether `Ż` may print as `Z` is the shop's call.
 - **A letter and its accent are put together, and nothing else is normalized.** Text that looks right on a screen should print right, and `e` with a combining accent looks like `é`. So the pairs that are a letter of a code page become that letter during layout, where the columns are counted, and again in `encode` and `missing` for text that comes without a receipt. The table holds those 157 pairs and no more: full Unicode normalization needs data many times the size of this package, and a letter no code page has would print as `?` in either form.
 - **The code page is chosen at the output, not in the receipt.** Layout counts characters and every code page here is one byte per character, so the same `Receipt` can go to two printers with different tables. Only `toEscPos` knows about bytes.
-- **The printer's table is selected only when asked.** The number of a table differs between printer families, so `toEscPos(codePage:)` sends `ESC t n` only when you pass it, and `charset:` never sends it for you. Without it, only ASCII is certain to print as written.
+- **The printer's table is selected only when asked.** The number of a table differs between printer families, so `toEscPos(codePage:)` sends `ESC t n` only when you pass it, and `charset:` never sends it for you. `ReceiptCharset.epsonTable` knows Epson's number for each code page and is sent only when you pass it, too. Without a `codePage`, only ASCII is certain to print as written.
 - **Codes are the one place where the printer aligns.** Text is placed with spaces, but a QR code or barcode is drawn by the printer and its width in dots is not known here. So a code is wrapped in the printer's alignment command (`ESC a`), which is set back to the left right after it; text never depends on it.
 - **Code content is counted, not escaped.** The commands for QR codes and barcodes carry the length of the content in front of it, so the printer reads exactly that many bytes as content. Barcode content is also checked when it is added: Code 128 takes printable ASCII only, EAN, UPC-A and UPC-E take digits and a correct check digit, Code 39 its own 43 characters, ITF an even number of digits.
 - **An image is moved with white dots, not with the printer's alignment.** Epson's reference for the raster command does not mention the alignment command, and printers that copy the command set differ in such corners. White dots in front of every row are certain to work, and they are the same idea as the spaces in front of a centred line. The price is the width of the paper in dots, which the caller has to know, and a few more bytes per row; in return an image that is too wide is found when it is added.
