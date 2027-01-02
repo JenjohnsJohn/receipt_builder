@@ -24,6 +24,10 @@ Node.js 22 or newer. A new test of the image code that expects fixed dots belong
 `test/platform_test.dart` if the numbers in it could differ between platforms; its generator and
 its sums stay in the range a JavaScript number keeps exactly.
 
+What the example prints is held in `test/example_test.dart`, one group per part of the example:
+the lines, the byte counts and the calls that build them. A change to the example needs the
+matching change there, and a part that has no group yet gets one with it.
+
 ## Reporting a problem
 
 [Open an issue](https://github.com/JenjohnsJohn/receipt_builder/issues/new/choose): there is a form for a bug and one for a result from a real printer, and both ask for what is listed here. Please include:

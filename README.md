@@ -285,6 +285,8 @@ ReceiptCharset.windows1252.encode('e\u0301'); // [0xE9]
 
 `toText()` shows the whole letter, and `missing` names the whole letter where the chosen code page lacks it (`Z` and U+0307 are `Ż`, missing in Windows-1252). Only a mark that directly follows its letter is taken, and one per letter. A pair that is no letter of a code page stays two characters and the mark prints as `?`, as before: `q` with an accent, the Romanian `s` with a comma below, a Greek vowel with two marks. The character of a `fill:` or a `rule` is taken the same way: `rule('e\u0301')` is a line of `é`, one per column; a pair that is no letter is two characters and throws, as any two do. A mark without its letter throws as well, and so does a character without a width, such as a zero-width space: a line of it would be empty on a screen and a line of `?` on paper. The content of a QR code, PDF417 symbol or barcode is sent as it is given.
 
+The example has a receipt with such a name: the `ş` of `Kaşarlı tost` is typed there as `s` and the combining cedilla (U+0327), and `dart run example/receipt_builder_example.dart` prints the whole letter and the byte count of the name written with whole letters.
+
 ### Finding what will print as `?`
 
 `missing` says which characters a code page does not have, so a missing letter is found on a screen and not on paper:
