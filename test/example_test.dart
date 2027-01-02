@@ -13,12 +13,16 @@ import 'package:test/test.dart';
 /// about it. One group holds the first receipt: what the example prints
 /// at its start, the two byte counts, and the receipt the README shows
 /// under "Example". One holds the three receipts that follow it: the
-/// table, the leaders, and the note and extra under their articles. The
+/// table, the leaders, and the note and extra under their articles.
 /// Another holds the three with codes the printer draws: the QR code and
-/// the order number, the seven kinds of barcode, and the PDF417 label. The
-/// last holds the pictures: the cup above the name of the shop with its
-/// byte count, and the rows of dots the example prints for a dither, a
-/// scaled disc, a turned arrow, a trimmed logo and an inverted mark.
+/// the order number, the seven kinds of barcode, and the PDF417 label. One
+/// holds the pictures: the cup above the name of the shop with its byte
+/// count, and the rows of dots the example prints for a dither, a scaled
+/// disc, a turned arrow, a trimmed logo and an inverted mark. The last
+/// holds what the example ends with: the cash sale that opens the drawer,
+/// the receipt put together from a header and a footer, the Polish and the
+/// Greek receipt with their byte counts, and the two lines that say what
+/// would print as "?".
 void main() {
   const examplePath = 'example/receipt_builder_example.dart';
   const cedilla = '\u0327';
@@ -808,6 +812,309 @@ void main() {
       ]) {
         expect(source, contains("'$row',"), reason: row);
       }
+    });
+  });
+
+  group('the cash sale, the parts and the other code pages', () {
+    // The receipts the example ends with, built here with its calls.
+    Receipt cash() => Receipt(width: 32)
+      ..openDrawer()
+      ..row('TOTAL EUR', '13.50', bold: true)
+      ..row('Cash', '20.00')
+      ..row('Change', '6.50')
+      ..feed(3)
+      ..cut();
+
+    Receipt header() => Receipt(width: 32)
+      ..text('CORNER CAFE', align: ReceiptAlign.center, bold: true)
+      ..rule();
+
+    Receipt footer() => Receipt(width: 32)
+      ..feed()
+      ..text('Thank you!', align: ReceiptAlign.center);
+
+    Receipt takeaway() => Receipt(width: 32)
+      ..add(header())
+      ..row('1 x Espresso to go', '2.40')
+      ..add(footer());
+
+    Receipt polish() => Receipt(width: 32)
+      ..row('Pączek z różą', '4,50')
+      ..row('Żurek', '18,00')
+      ..rule('─')
+      ..row('RAZEM PLN', '22,50', bold: true);
+
+    Receipt greek() => Receipt(width: 32)
+      ..row('Καφές ελληνικός', '2,50')
+      ..row('Γλυκό του κουταλιού', '3,00')
+      ..rule('─')
+      ..row('ΣΥΝΟΛΟ EUR', '5,50', bold: true);
+
+    const boxLine = '────────────────────────────────';
+
+    // Where a run of lines starts in what the example printed.
+    int startOf(List<String> lines) {
+      for (var i = 0; i + lines.length <= printed.length; i++) {
+        var same = true;
+        for (var j = 0; same && j < lines.length; j++) {
+          same = printed[i + j] == lines[j];
+        }
+        if (same) return i;
+      }
+      return -1;
+    }
+
+    test('the cash sale is printed line for line', () {
+      const paper = [
+        'TOTAL EUR                  13.50',
+        'Cash                       20.00',
+        'Change                      6.50',
+        '',
+        '',
+        '',
+      ];
+      expect(cash().toLines(), paper);
+      final start = startOf(paper);
+      expect(start, isNot(-1), reason: 'the cash sale');
+      // The end of the text, then the shop's name of the next receipt.
+      expect(printed.sublist(start + paper.length, start + paper.length + 2), [
+        '',
+        '          CORNER CAFE',
+      ]);
+    });
+
+    test('the drawer has no line in the text', () {
+      final without = Receipt(width: 32)
+        ..row('TOTAL EUR', '13.50', bold: true)
+        ..row('Cash', '20.00')
+        ..row('Change', '6.50')
+        ..feed(3)
+        ..cut();
+      expect(cash().toText(), without.toText());
+      expect(cash().toLines(), without.toLines());
+    });
+
+    test('the drawer opens before anything of the sale is printed', () {
+      const pulse = [0x1B, 0x70, 0, 25, 250];
+      final bytes = cash().toEscPos();
+      List<int> places(List<int> part) => [
+        for (var i = 0; i + part.length <= bytes.length; i++)
+          if ([
+            for (var j = 0; j < part.length; j++) bytes[i + j] == part[j],
+          ].every((same) => same))
+            i,
+      ];
+
+      expect(places(pulse), hasLength(1), reason: 'one pulse for the drawer');
+      expect(places('TOTAL EUR'.codeUnits), hasLength(1));
+      expect(
+        places(pulse).single,
+        lessThan(places('TOTAL EUR'.codeUnits).single),
+      );
+      // Five bytes more than the sale without it.
+      final without = Receipt(width: 32)
+        ..row('TOTAL EUR', '13.50', bold: true)
+        ..row('Cash', '20.00')
+        ..row('Change', '6.50')
+        ..feed(3)
+        ..cut();
+      expect(bytes.length, without.toEscPos().length + pulse.length);
+    });
+
+    test('the receipt made of parts is printed line for line', () {
+      const paper = [
+        '          CORNER CAFE',
+        '--------------------------------',
+        '1 x Espresso to go          2.40',
+        '',
+        '           Thank you!',
+      ];
+      expect(takeaway().toLines(), paper);
+      final start = startOf(paper);
+      expect(start, isNot(-1), reason: 'the receipt made of parts');
+      // The end of the text, then the first byte count.
+      expect(printed.sublist(start + paper.length, start + paper.length + 2), [
+        '',
+        '270 bytes for the printer',
+      ]);
+    });
+
+    test('added parts give the receipt the calls in a row give', () {
+      final inARow = Receipt(width: 32)
+        ..text('CORNER CAFE', align: ReceiptAlign.center, bold: true)
+        ..rule()
+        ..row('1 x Espresso to go', '2.40')
+        ..feed()
+        ..text('Thank you!', align: ReceiptAlign.center);
+      expect(takeaway().toText(), inARow.toText());
+      expect(takeaway().toEscPos(), inARow.toEscPos());
+      // The parts can be added to the next receipt as well.
+      final head = header();
+      final foot = footer();
+      final one = Receipt(width: 32)
+        ..add(head)
+        ..row('1 x Espresso to go', '2.40')
+        ..add(foot);
+      final two = Receipt(width: 32)
+        ..add(head)
+        ..row('1 x Flat white', '3.50')
+        ..add(foot);
+      expect(one.toLines(), takeaway().toLines());
+      expect(two.toLines()[2], '1 x Flat white              3.50');
+      expect(head.toLines(), hasLength(2));
+      expect(foot.toLines(), hasLength(2));
+    });
+
+    test('the Polish receipt is printed line for line', () {
+      const paper = [
+        'Pączek z różą               4,50',
+        'Żurek                      18,00',
+        boxLine,
+        'RAZEM PLN                  22,50',
+      ];
+      expect(polish().toLines(), paper);
+      final start = startOf(paper);
+      expect(start, isNot(-1), reason: 'the Polish receipt');
+      for (final line in paper) {
+        expect(line.runes.length, 32, reason: line);
+      }
+      final bytes = polish().toEscPos(
+        charset: ReceiptCharset.pc852,
+        codePage: 18,
+      );
+      expect(printed.sublist(start + paper.length, start + paper.length + 2), [
+        '',
+        '${bytes.length} bytes as PC852',
+      ]);
+    });
+
+    test('PC852 has every character of the Polish receipt', () {
+      expect(polish().missing(ReceiptCharset.pc852), isEmpty);
+      expect(polish().missing(ReceiptCharset.windows1252), {
+        'ą',
+        'ż',
+        'Ż',
+        '─',
+      });
+      // No euro sign: the example writes the currency out.
+      expect(ReceiptCharset.pc852.missing('€'), {'€'});
+      expect(polish().toText(), isNot(contains('€')));
+      expect(polish().toText(), contains('PLN'));
+    });
+
+    test('the Greek receipt is printed line for line', () {
+      const paper = [
+        'Καφές ελληνικός             2,50',
+        'Γλυκό του κουταλιού         3,00',
+        boxLine,
+        'ΣΥΝΟΛΟ EUR                  5,50',
+      ];
+      expect(greek().toLines(), paper);
+      final start = startOf(paper);
+      expect(start, isNot(-1), reason: 'the Greek receipt');
+      for (final line in paper) {
+        expect(line.runes.length, 32, reason: line);
+      }
+      final bytes = greek().toEscPos(
+        charset: ReceiptCharset.pc737,
+        codePage: 14,
+      );
+      expect(printed.sublist(start + paper.length, start + paper.length + 2), [
+        '',
+        '${bytes.length} bytes as PC737',
+      ]);
+    });
+
+    test('PC737 and PC775 have no euro sign either', () {
+      expect(ReceiptCharset.pc737.missing('€'), {'€'});
+      expect(ReceiptCharset.pc775.missing('€'), {'€'});
+      expect(greek().toText(), isNot(contains('€')));
+      expect(greek().toText(), contains('EUR'));
+    });
+
+    test('a receipt of 32 columns and a letter per byte: the same count', () {
+      // Three rows and a rule of 32 characters each, one of them bold: the
+      // Polish, the Greek and the Turkish receipt have the same number of
+      // bytes, each in its own code page.
+      final inPc852 = polish().toEscPos(
+        charset: ReceiptCharset.pc852,
+        codePage: 18,
+      );
+      final inPc737 = greek().toEscPos(
+        charset: ReceiptCharset.pc737,
+        codePage: 14,
+      );
+      final inPc857 = composed().toEscPos(
+        charset: ReceiptCharset.pc857,
+        codePage: 13,
+      );
+      expect(inPc852.length, inPc737.length);
+      expect(inPc857.length, inPc737.length);
+      expect(printed, contains('${inPc852.length} bytes as PC852'));
+      expect(printed, contains('${inPc737.length} bytes as PC737'));
+      expect(inPc852, isNot(contains(0x3F)));
+      expect(inPc737, isNot(contains(0x3F)));
+    });
+
+    test('the example ends with what would print as "?"', () {
+      final inWindows1252 = greek().missing(ReceiptCharset.windows1252);
+      expect(inWindows1252, hasLength(23));
+      expect(inWindows1252.first, 'Κ');
+      expect(greek().missing(ReceiptCharset.pc737), isEmpty);
+      // Nothing follows the two lines but the end of the last one.
+      expect(printed.sublist(printed.length - 3), [
+        'windows1252: 23 characters print as "?", the first is Κ',
+        'pc737: prints as written',
+        '',
+      ]);
+    });
+
+    test('what is missing in Windows-1252 is every Greek letter and the '
+        'line', () {
+      final inWindows1252 = greek().missing(ReceiptCharset.windows1252);
+      final written = {
+        ...'Καφές ελληνικός'.split(''),
+        ...'Γλυκό του κουταλιού'.split(''),
+        ...'ΣΥΝΟΛΟ'.split(''),
+        '─',
+      }..remove(' ');
+      expect(inWindows1252, written);
+      // In the order they are first written.
+      expect(inWindows1252.take(5), ['Κ', 'α', 'φ', 'έ', 'ς']);
+      final bytes = greek().toEscPos();
+      expect(bytes.where((byte) => byte == 0x3F), isNotEmpty);
+    });
+
+    test('the example builds them with the calls of this file', () {
+      final source = File(examplePath).readAsStringSync();
+      for (final call in [
+        '..openDrawer()',
+        "..row('TOTAL EUR', '13.50', bold: true)",
+        "..row('Cash', '20.00')",
+        "..row('Change', '6.50')",
+        'print(cash.toText());',
+        '..add(header)',
+        "..row('1 x Espresso to go', '2.40')",
+        '..add(footer);',
+        'print(takeaway.toText());',
+        "..row('Pączek z różą', '4,50')",
+        "..row('Żurek', '18,00')",
+        "..row('RAZEM PLN', '22,50', bold: true);",
+        'polish.toEscPos(charset: ReceiptCharset.pc852, codePage: 18);',
+        r"print('${pc852.length} bytes as PC852');",
+        "..row('Καφές ελληνικός', '2,50')",
+        "..row('Γλυκό του κουταλιού', '3,00')",
+        "..row('ΣΥΝΟΛΟ EUR', '5,50', bold: true);",
+        'greek.toEscPos(charset: ReceiptCharset.pc737, codePage: 14);',
+        r"print('${pc737.length} bytes as PC737');",
+        '[ReceiptCharset.windows1252, ReceiptCharset.pc737]',
+        'final missing = greek.missing(charset);',
+        r"? '${charset.name}: prints as written'",
+      ]) {
+        expect(source, contains(call), reason: call);
+      }
+      // Three receipts end with a line of the box character.
+      expect("..rule('─')".allMatches(source), hasLength(3));
     });
   });
 }
