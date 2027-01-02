@@ -25,8 +25,10 @@ Node.js 22 or newer. A new test of the image code that expects fixed dots belong
 its sums stay in the range a JavaScript number keeps exactly.
 
 What the example prints is held in `test/example_test.dart`, one group per part of the example:
-the lines, the byte counts and the calls that build them. A change to the example needs the
-matching change there, and a part that has no group yet gets one with it.
+the lines, the byte counts and the calls that build them. Every receipt and picture of the example
+is held there, from the first receipt to the two lines about what would print as `?`. A change to
+the example needs the matching change there, and a new part gets a test in the group it fits or a
+group of its own.
 
 ## Reporting a problem
 
